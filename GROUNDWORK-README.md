@@ -36,6 +36,40 @@ Note: GitHub CLI (gh) not found. PR-related commands won't work.
 
 모든 명령어는 `/groundwork:명령어이름` 형태로 입력합니다. (예: `/groundwork:design-product`)
 
+---
+
+## 2-1. ⚠️ 자동완성 힌트에 명령어가 일부만 보이는 이유 (알려진 이슈, 기능에는 영향 없음)
+
+터미널에서 `/ground`까지만 입력하면 자동완성 힌트에 **`/groundwork-help`만** 뜨고 나머지 명령어(`/groundwork:setup-repo`, `/groundwork:design-product` 등)는 안 보이는 현상이 있습니다. **이건 Claude Code 자체의 알려진 버그이고, 실제 명령어 동작에는 전혀 영향이 없습니다.**
+
+**원인**: Claude Code 플러그인은 명령어를 두 가지 방식으로 등록할 수 있는데, groundwork는 전부 "스킬(skill)" 방식으로 만들어져 있습니다.
+- `commands/` 방식으로 만든 명령어 → 자동완성에서 플러그인 이름이 정상적으로 붙어서 보임 (예: `/플러그인이름:명령어`)
+- `skills/*/SKILL.md` 방식으로 만든 명령어(**groundwork는 40개 전부 이 방식**) → 자동완성 검색이 "플러그인 이름"이 아니라 **스킬 자체의 고유 이름만** 보고 매칭함
+
+그래서 `/ground`를 입력하면:
+- `setup-repo`, `design-product`, `debug`, `work-on` 등은 스킬 고유 이름 자체에 "ground"라는 글자가 없어서 자동완성에 안 뜸
+- `groundwork-help`, `groundwork-check`는 스킬 고유 이름 자체가 우연히 "groundwork"로 시작해서 뜸
+
+**하지만 실행 자체는 100% 정상입니다.** 자동완성 힌트가 안 보여도, 아래처럼 전체 명령어를 힌트 없이 그대로 타이핑해서 엔터를 치면 정확히 실행됩니다.
+
+**사용 예시** (자동완성 힌트가 안 떠도 아래처럼 직접 입력하면 됩니다):
+```
+/groundwork:setup-repo
+/groundwork:design-product
+/groundwork:design-architecture
+/groundwork:create-tasks
+/groundwork:work-on-next-task
+/groundwork:work-on 3
+/groundwork:debug "로그인 후 세션이 5분 만에 끊기는 문제"
+/groundwork:build-unplanned "다크모드 토글 버튼 추가"
+```
+
+**근거**: 이 문제는 Anthropic이 이미 알고 있는 버그입니다 — [Issue #50486](https://github.com/anthropics/claude-code/issues/50486)에 정확히 같은 현상(`commands/`는 네임스페이스가 붙는데 `skills/*/SKILL.md`는 안 붙음)이 보고되어 있고, **"not planned"로 종료(수정 계획 없음)**된 상태입니다. 관련 중복 이슈: [#25150](https://github.com/anthropics/claude-code/issues/25150), [#41421](https://github.com/anthropics/claude-code/issues/41421), [#22063](https://github.com/anthropics/claude-code/issues/22063), [#15882](https://github.com/anthropics/claude-code/issues/15882). 이슈에 언급된 유일한 우회법(스킬마다 `commands/` 래퍼 파일을 중복 생성)은 플러그인 캐시 파일을 직접 고쳐야 해서 업데이트 시 덮어써지고, `commands/` 포맷 자체도 deprecated라 권장하지 않습니다.
+
+**정리**: 자동완성 힌트가 안 떠도 신경 쓰지 말고, 이 문서의 4절(전체 명령어 목록)이나 세션 안에서 `/groundwork:skills`, `/groundwork:groundwork-help`를 참고해서 원하는 명령어를 직접 타이핑하시면 됩니다.
+
+---
+
 비대화형(headless)으로 한 번만 실행하고 싶다면:
 ```bash
 claude -p "/groundwork:groundwork-check"
