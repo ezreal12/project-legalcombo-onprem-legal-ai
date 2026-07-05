@@ -2,9 +2,45 @@
 
 이 저장소에는 Claude Code 플러그인 **groundwork(v3.0.0)**가 설치되어 있습니다. 이 문서는 groundwork의 모든 명령어, 옵션, 내부 동작 방식을 빠짐없이 정리한 참고 문서입니다.
 
-- 설치 방식: 사용자(user) 스코프 — 이 컴퓨터 계정에서 `claude`를 실행하는 어떤 폴더에서도 자동으로 사용 가능합니다.
+- 설치 방식: **이중 등록** — ① 이 컴퓨터 계정 전체(user 스코프, `claude`를 실행하는 어떤 폴더에서도 자동 사용 가능) ② 이 저장소 자체(**project 스코프**, `.claude/settings.json`에 커밋되어 있어 다른 PC에서 clone해도 재현됨 — 아래 "1-1" 참고)
 - 설치 출처: 커뮤니티 마켓플레이스 `groundwork-marketplace` (`https://github.com/etr/groundwork-marketplace`, 저장소 `etr/groundwork`)
-- 확인 명령: `claude plugin list` → `groundwork@groundwork-marketplace` 가 `✔ enabled`로 표시되면 정상
+- 확인 명령: `claude plugin list` → `groundwork@groundwork-marketplace` 가 `✔ enabled`로 표시되면 정상 (project 스코프와 user 스코프 두 줄이 모두 떠도 정상입니다)
+
+---
+
+## 1-1. 🔁 다른 PC에서 이 저장소를 clone했을 때 (project-scope 배포)
+
+이 저장소에는 `.claude/settings.json`이 커밋되어 있어서, groundwork 설치 자체가 **이 저장소를 따라다닙니다.**
+
+```json
+// .claude/settings.json (이 저장소에 커밋되어 있음)
+{
+  "enabledPlugins": { "groundwork@groundwork-marketplace": true },
+  "extraKnownMarketplaces": {
+    "groundwork-marketplace": {
+      "source": { "source": "git", "url": "https://github.com/etr/groundwork-marketplace.git" }
+    }
+  }
+}
+```
+
+**예상되는 순서** (Claude Code가 이미 설치되어 있는 다른 PC 기준):
+1. `git clone`으로 이 저장소를 받습니다.
+2. 그 폴더에서 `claude`를 실행합니다.
+3. Claude Code가 "이 폴더를 신뢰하시겠습니까?" 라고 물어봅니다 (보안 목적, 생략 불가 — 저장소 설정으로 우회할 수 없는 단계입니다).
+4. 신뢰를 승인하면, `.claude/settings.json`에 선언된 team 플러그인을 감지해 **"groundwork를 설치할까요?"** 프롬프트가 자동으로 뜹니다.
+5. 승인하면 마켓플레이스 추가 + 플러그인 설치가 자동으로 진행됩니다.
+
+**⚠️ 알아둬야 할 점: 이 자동 설치가 실패할 수 있습니다.** groundwork 플러그인 자체의 소스 선언(`{"source": "github", "repo": "etr/groundwork"}` 축약형)을 Claude Code가 **SSH 방식**(`git@github.com:...`)으로 clone 시도합니다. 만약 그 PC에 GitHub용 SSH 키가 없다면 `Permission denied (publickey)` 오류로 실패합니다 — 실제로 이 저장소를 셋업하면서 두 번이나 겪은 문제입니다.
+
+**이 경우 수동 설치 방법** (전역 git 설정은 절대 건드리지 않고, 이 명령 실행 한 번에만 적용되는 환경변수로 우회):
+```bash
+GIT_CONFIG_COUNT=1 \
+GIT_CONFIG_KEY_0="url.https://github.com/.insteadof" \
+GIT_CONFIG_VALUE_0="git@github.com:" \
+claude plugin install groundwork@groundwork-marketplace --scope project
+```
+이 방법은 `~/.gitconfig`나 저장소의 git 설정 어디에도 흔적을 남기지 않고, 이 한 번의 명령에만 적용됩니다.
 
 ---
 
