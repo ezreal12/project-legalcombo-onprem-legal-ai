@@ -1,0 +1,7 @@
+id,docket_id,date_filed,case_name,case_name_full,precedential_status
+c1,d1,2020-05-15,Smith v. State,John Smith v. The State of Texas,Published
+c2,d2,2019-01-01,People v. Cal,,Published
+c3,d3,2021-03-03,Doe v. Roe,,Published
+c4,d4,2018-07-07,Ex parte Crim,,Published
+c5,d5,2020-02-02,NY Matter,,Published
+c6,d1,,,No Date Full Name,Unpublished

@@ -22,6 +22,7 @@
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
+    "src/utility/**/*.ts",
     "tests/**/*.ts",
     "electron.vite.config.ts",
     "vitest.config.ts",
