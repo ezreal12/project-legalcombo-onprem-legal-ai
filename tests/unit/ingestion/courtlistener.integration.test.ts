@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { IngestedDocument } from '../../../src/shared/ingestion/document'
+import type { IngestedCaselawDocument } from '../../../src/shared/ingestion/document'
 import { ingestCaselaw } from '../../../src/main/ingestion/caselaw/courtlistener'
 
 const FIX = join(__dirname, '../../fixtures/courtlistener')
@@ -25,11 +25,14 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true })
 })
 
-function readNdjson(path: string): IngestedDocument[] {
+// This end-to-end test drives the caselaw pipeline only, so every emitted line
+// is a caselaw document; typing them concretely lets the assertions read
+// caselaw-specific fields without narrowing the shared union per access.
+function readNdjson(path: string): IngestedCaselawDocument[] {
   return readFileSync(path, 'utf8')
     .split('\n')
     .filter((l) => l.trim().length > 0)
-    .map((l) => JSON.parse(l) as IngestedDocument)
+    .map((l) => JSON.parse(l) as IngestedCaselawDocument)
 }
 
 describe('ingestCaselaw (end-to-end over fixtures)', () => {

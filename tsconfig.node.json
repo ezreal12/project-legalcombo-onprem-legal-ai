@@ -26,6 +26,7 @@
     "tests/**/*.ts",
     "electron.vite.config.ts",
     "vitest.config.ts",
+    "vitest.integration.config.ts",
     "playwright.config.ts"
   ]
 }

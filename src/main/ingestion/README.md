@@ -36,7 +36,7 @@ recorded in `provenance.textSourceField` for audit.
 
 | File | Responsibility |
 |---|---|
-| `../../shared/ingestion/document.ts` | `IngestedDocument` / `SourceProvenance` / `Citation` types (TASK-009 contract) |
+| `../../shared/ingestion/document.ts` | `IngestedDocument` (TASK-009 contract) — a `corpusType`-discriminated union; caselaw here + statute in `statutes/` both emit it |
 | `caselaw/bulkFiles.ts` | S3 URL + filename builder, quarterly snapshot-date resolver |
 | `caselaw/download.ts` | Resumable HTTP(S) downloader (Range resume + retry + sha256) |
 | `caselaw/decompress.ts` | bz2 decompressor seam (pure-JS default; optional system `bzip2` fast-path) |

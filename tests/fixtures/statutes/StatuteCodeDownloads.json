@@ -1,0 +1,283 @@
+{
+    "StatuteCode": [
+        {
+            "codeID": "5",
+            "code": "CN",
+            "CodeName": "The Texas Constitution",
+            "Html": "/Zips/CN.htm.zip",
+            "Pdf": "/Zips/CN.pdf.zip",
+            "Word": "/Zips/CN.doc.zip",
+            "FullCode": "/SDocs/THETEXASCONSTITUTION.pdf"
+        },
+        {
+            "codeID": "1",
+            "code": "AG",
+            "CodeName": "Agriculture Code",
+            "Html": "/Zips/AG.htm.zip",
+            "Pdf": "/Zips/AG.pdf.zip",
+            "Word": "/Zips/AG.doc.zip",
+            "FullCode": "/SDocs/AGRICULTURECODE.pdf"
+        },
+        {
+            "codeID": "2",
+            "code": "AL",
+            "CodeName": "Alcoholic Beverage Code",
+            "Html": "/Zips/AL.htm.zip",
+            "Pdf": "/Zips/AL.pdf.zip",
+            "Word": "/Zips/AL.doc.zip",
+            "FullCode": "/SDocs/ALCOHOLICBEVERAGECODE.pdf"
+        },
+        {
+            "codeID": "31",
+            "code": "WL",
+            "CodeName": "Auxiliary Water Laws",
+            "Html": "/Zips/WL.htm.zip",
+            "Pdf": "/Zips/WL.pdf.zip",
+            "Word": "/Zips/WL.doc.zip",
+            "FullCode": "/SDocs/AUXILIARYWATERLAWS.pdf"
+        },
+        {
+            "codeID": "4",
+            "code": "BC",
+            "CodeName": "Business & Commerce Code",
+            "Html": "/Zips/BC.htm.zip",
+            "Pdf": "/Zips/BC.pdf.zip",
+            "Word": "/Zips/BC.doc.zip",
+            "FullCode": "/SDocs/BUSINESSANDCOMMERCECODE.pdf"
+        },
+        {
+            "codeID": "32",
+            "code": "BO",
+            "CodeName": "Business Organizations Code",
+            "Html": "/Zips/BO.htm.zip",
+            "Pdf": "/Zips/BO.pdf.zip",
+            "Word": "/Zips/BO.doc.zip",
+            "FullCode": "/SDocs/BUSINESSORGANIZATIONSCODE.pdf"
+        },
+        {
+            "codeID": "6",
+            "code": "CP",
+            "CodeName": "Civil Practice and Remedies Code",
+            "Html": "/Zips/CP.htm.zip",
+            "Pdf": "/Zips/CP.pdf.zip",
+            "Word": "/Zips/CP.doc.zip",
+            "FullCode": "/SDocs/CIVILPRACTICEANDREMEDIESCODE.pdf"
+        },
+        {
+            "codeID": "7",
+            "code": "CR",
+            "CodeName": "Code of Criminal Procedure",
+            "Html": "/Zips/CR.htm.zip",
+            "Pdf": "/Zips/CR.pdf.zip",
+            "Word": "/Zips/CR.doc.zip",
+            "FullCode": "/SDocs/CODEOFCRIMINALPROCEDURE.pdf"
+        },
+        {
+            "codeID": "9",
+            "code": "ED",
+            "CodeName": "Education Code",
+            "Html": "/Zips/ED.htm.zip",
+            "Pdf": "/Zips/ED.pdf.zip",
+            "Word": "/Zips/ED.doc.zip",
+            "FullCode": "/SDocs/EDUCATIONCODE.pdf"
+        },
+        {
+            "codeID": "10",
+            "code": "EL",
+            "CodeName": "Election Code",
+            "Html": "/Zips/EL.htm.zip",
+            "Pdf": "/Zips/EL.pdf.zip",
+            "Word": "/Zips/EL.doc.zip",
+            "FullCode": "/SDocs/ELECTIONCODE.pdf"
+        },
+        {
+            "codeID": "35",
+            "code": "ES",
+            "CodeName": "Estates Code",
+            "Html": "/Zips/ES.htm.zip",
+            "Pdf": "/Zips/ES.pdf.zip",
+            "Word": "/Zips/ES.doc.zip",
+            "FullCode": "/SDocs/ESTATESCODE.pdf"
+        },
+        {
+            "codeID": "11",
+            "code": "FA",
+            "CodeName": "Family Code",
+            "Html": "/Zips/FA.htm.zip",
+            "Pdf": "/Zips/FA.pdf.zip",
+            "Word": "/Zips/FA.doc.zip",
+            "FullCode": "/SDocs/FAMILYCODE.pdf"
+        },
+        {
+            "codeID": "12",
+            "code": "FI",
+            "CodeName": "Finance Code",
+            "Html": "/Zips/FI.htm.zip",
+            "Pdf": "/Zips/FI.pdf.zip",
+            "Word": "/Zips/FI.doc.zip",
+            "FullCode": "/SDocs/FINANCECODE.pdf"
+        },
+        {
+            "codeID": "13",
+            "code": "GV",
+            "CodeName": "Government Code",
+            "Html": "/Zips/GV.htm.zip",
+            "Pdf": "/Zips/GV.pdf.zip",
+            "Word": "/Zips/GV.doc.zip",
+            "FullCode": "/SDocs/GOVERNMENTCODE.pdf"
+        },
+        {
+            "codeID": "15",
+            "code": "HS",
+            "CodeName": "Health and Safety Code",
+            "Html": "/Zips/HS.htm.zip",
+            "Pdf": "/Zips/HS.pdf.zip",
+            "Word": "/Zips/HS.doc.zip",
+            "FullCode": "/SDocs/HEALTHANDSAFETYCODE.pdf"
+        },
+        {
+            "codeID": "14",
+            "code": "HR",
+            "CodeName": "Human Resources Code",
+            "Html": "/Zips/HR.htm.zip",
+            "Pdf": "/Zips/HR.pdf.zip",
+            "Word": "/Zips/HR.doc.zip",
+            "FullCode": "/SDocs/HUMANRESOURCESCODE.pdf"
+        },
+        {
+            "codeID": "17",
+            "code": "IN",
+            "CodeName": "Insurance Code",
+            "Html": "/Zips/IN.htm.zip",
+            "Pdf": "/Zips/IN.pdf.zip",
+            "Word": "/Zips/IN.doc.zip",
+            "FullCode": "/SDocs/INSURANCECODE.pdf"
+        },
+        {
+            "codeID": "16",
+            "code": "I1",
+            "CodeName": "Insurance Code - Not Codified",
+            "Html": "/Zips/I1.htm.zip",
+            "Pdf": "/Zips/I1.pdf.zip",
+            "Word": "/Zips/I1.doc.zip",
+            "FullCode": "/SDocs/INSURANCECODE-NOTCODIFIED.pdf"
+        },
+        {
+            "codeID": "18",
+            "code": "LA",
+            "CodeName": "Labor Code",
+            "Html": "/Zips/LA.htm.zip",
+            "Pdf": "/Zips/LA.pdf.zip",
+            "Word": "/Zips/LA.doc.zip",
+            "FullCode": "/SDocs/LABORCODE.pdf"
+        },
+        {
+            "codeID": "19",
+            "code": "LG",
+            "CodeName": "Local Government Code",
+            "Html": "/Zips/LG.htm.zip",
+            "Pdf": "/Zips/LG.pdf.zip",
+            "Word": "/Zips/LG.doc.zip",
+            "FullCode": "/SDocs/LOCALGOVERNMENTCODE.pdf"
+        },
+        {
+            "codeID": "21",
+            "code": "NR",
+            "CodeName": "Natural Resources Code",
+            "Html": "/Zips/NR.htm.zip",
+            "Pdf": "/Zips/NR.pdf.zip",
+            "Word": "/Zips/NR.doc.zip",
+            "FullCode": "/SDocs/NATURALRESOURCESCODE.pdf"
+        },
+        {
+            "codeID": "22",
+            "code": "OC",
+            "CodeName": "Occupations Code",
+            "Html": "/Zips/OC.htm.zip",
+            "Pdf": "/Zips/OC.pdf.zip",
+            "Word": "/Zips/OC.doc.zip",
+            "FullCode": "/SDocs/OCCUPATIONSCODE.pdf"
+        },
+        {
+            "codeID": "26",
+            "code": "PW",
+            "CodeName": "Parks and Wildlife Code",
+            "Html": "/Zips/PW.htm.zip",
+            "Pdf": "/Zips/PW.pdf.zip",
+            "Word": "/Zips/PW.doc.zip",
+            "FullCode": "/SDocs/PARKSANDWILDLIFECODE.pdf"
+        },
+        {
+            "codeID": "24",
+            "code": "PE",
+            "CodeName": "Penal Code",
+            "Html": "/Zips/PE.htm.zip",
+            "Pdf": "/Zips/PE.pdf.zip",
+            "Word": "/Zips/PE.doc.zip",
+            "FullCode": "/SDocs/PENALCODE.pdf"
+        },
+        {
+            "codeID": "25",
+            "code": "PR",
+            "CodeName": "Property Code",
+            "Html": "/Zips/PR.htm.zip",
+            "Pdf": "/Zips/PR.pdf.zip",
+            "Word": "/Zips/PR.doc.zip",
+            "FullCode": "/SDocs/PROPERTYCODE.pdf"
+        },
+        {
+            "codeID": "33",
+            "code": "SD",
+            "CodeName": "Special District Local Laws Code",
+            "Html": "/Zips/SD.htm.zip",
+            "Pdf": "/Zips/SD.pdf.zip",
+            "Word": "/Zips/SD.doc.zip",
+            "FullCode": "/SDocs/SPECIALDISTRICTLOCALLAWSCODE.pdf"
+        },
+        {
+            "codeID": "28",
+            "code": "TX",
+            "CodeName": "Tax Code",
+            "Html": "/Zips/TX.htm.zip",
+            "Pdf": "/Zips/TX.pdf.zip",
+            "Word": "/Zips/TX.doc.zip",
+            "FullCode": "/SDocs/TAXCODE.pdf"
+        },
+        {
+            "codeID": "27",
+            "code": "TN",
+            "CodeName": "Transportation Code",
+            "Html": "/Zips/TN.htm.zip",
+            "Pdf": "/Zips/TN.pdf.zip",
+            "Word": "/Zips/TN.doc.zip",
+            "FullCode": "/SDocs/TRANSPORTATIONCODE.pdf"
+        },
+        {
+            "codeID": "29",
+            "code": "UT",
+            "CodeName": "Utilities Code",
+            "Html": "/Zips/UT.htm.zip",
+            "Pdf": "/Zips/UT.pdf.zip",
+            "Word": "/Zips/UT.doc.zip",
+            "FullCode": "/SDocs/UTILITIESCODE.pdf"
+        },
+        {
+            "codeID": "30",
+            "code": "WA",
+            "CodeName": "Water Code",
+            "Html": "/Zips/WA.htm.zip",
+            "Pdf": "/Zips/WA.pdf.zip",
+            "Word": "/Zips/WA.doc.zip",
+            "FullCode": "/SDocs/WATERCODE.pdf"
+        },
+        {
+            "codeID": "8",
+            "code": "CV",
+            "CodeName": "Vernon's Civil Statutes",
+            "Html": "/Zips/CV.htm.zip",
+            "Pdf": "/Zips/CV.pdf.zip",
+            "Word": "/Zips/CV.doc.zip",
+            "FullCode": "/SDocs/VERNON'SCIVILSTATUTES.pdf"
+        }
+    ]
+}
