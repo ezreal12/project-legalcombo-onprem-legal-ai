@@ -1,0 +1,162 @@
+import { parse, type HTMLElement } from 'node-html-parser'
+import type { StatuteStructure } from '../../../shared/corpus/documentFormat'
+import { parseEffectiveDate } from './effectiveDate'
+
+// A statute section as extracted from a single chapter HTML file, before the
+// provenance envelope is attached (see toStatuteDocument). parseChapterHtml is
+// PURE: string in, sections out, zero IO and zero network.
+export interface ParsedSection {
+  sectionNumber: string
+  catchline: string
+  text: string
+  structure: StatuteStructure
+  effectiveDate: string | null
+  history: string
+  repealed: boolean
+}
+
+export interface ChapterContext {
+  // Two-letter TLC code (e.g. 'PE'); the HTML only carries the long code name.
+  code: string
+}
+
+// TLC amendment-history paragraphs begin with one of these verbs.
+const HISTORY_START = /^(Acts|Added by|Amended by|Reenacted|Repealed|Renumbered|Transferred|Redesignated)\b/
+
+function normalize(text: string): string {
+  // \s in JS also matches U+00A0, collapsing TLC non-breaking spaces.
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function classOf(p: HTMLElement): string {
+  return p.getAttribute('class') ?? ''
+}
+
+function styleOf(p: HTMLElement): string {
+  return p.getAttribute('style') ?? ''
+}
+
+// A structural header is a centred, bold paragraph naming the code / title /
+// subtitle / chapter / subchapter the following sections belong to.
+function isStructuralHeader(p: HTMLElement): boolean {
+  return classOf(p).includes('center') && /font-weight:\s*bold/.test(styleOf(p))
+}
+
+// A section anchor is a paragraph holding only <a name="..."> markers and no
+// visible text; the first name is the section number.
+function sectionAnchorNumber(p: HTMLElement): string | null {
+  if (normalize(p.text) !== '') return null
+  const named = p.querySelectorAll('a').filter((a) => a.getAttribute('name'))
+  return named.length > 0 ? (named[0].getAttribute('name') ?? null) : null
+}
+
+function applyHeader(structure: StatuteStructure, headerText: string): void {
+  if (/^TITLE\b/.test(headerText)) {
+    structure.title = headerText
+    delete structure.subtitle
+    delete structure.subchapter
+  } else if (/^SUBTITLE\b/.test(headerText)) {
+    structure.subtitle = headerText
+  } else if (/^CHAPTER\b/.test(headerText)) {
+    structure.chapter = headerText
+    delete structure.subchapter
+  } else if (/^SUBCHAPTER\b/.test(headerText)) {
+    structure.subchapter = headerText
+  } else {
+    structure.codeName = headerText
+  }
+}
+
+interface OpenSection {
+  sectionNumber: string
+  structure: StatuteStructure
+  catchline: string
+  bodyParts: string[]
+  historyParts: string[]
+  phase: 'awaitingHead' | 'body' | 'history'
+}
+
+function finalize(open: OpenSection): ParsedSection {
+  const text = normalize(open.bodyParts.join(' '))
+  const history = normalize(open.historyParts.join(' '))
+  const repealed = /\brepealed\b/i.test(open.catchline) || /^Repealed\b/.test(history)
+  return {
+    sectionNumber: open.sectionNumber,
+    catchline: open.catchline,
+    text,
+    structure: { ...open.structure },
+    effectiveDate: parseEffectiveDate(history),
+    history,
+    repealed,
+  }
+}
+
+// Parses one TLC chapter HTML file into its constituent sections. The document
+// is a flat stream of <p> paragraphs inside a <pre>; structural headers set the
+// running title/chapter state, section anchors start a section, the bold
+// "Sec. N." head carries the catchline, indented paragraphs are the body, and a
+// trailing "Acts ... eff. <date>" run is the amendment history.
+export function parseChapterHtml(html: string, ctx: ChapterContext): ParsedSection[] {
+  // TLC wraps the statute stream in <pre>, which node-html-parser exposes as a
+  // single raw-text node; re-parse its inner HTML to recover the <p> elements.
+  const root = parse(html)
+  const pre = root.querySelector('pre')
+  const content = pre ? parse(pre.innerHTML) : root
+  const paragraphs = content.querySelectorAll('p')
+
+  const structure: StatuteStructure = { code: ctx.code, codeName: '', chapter: '' }
+  const sections: ParsedSection[] = []
+  let open: OpenSection | null = null
+
+  for (const p of paragraphs) {
+    if (isStructuralHeader(p)) {
+      applyHeader(structure, normalize(p.text))
+      continue
+    }
+
+    const anchorNumber = sectionAnchorNumber(p)
+    if (anchorNumber) {
+      if (open) sections.push(finalize(open))
+      open = {
+        sectionNumber: anchorNumber,
+        structure: { ...structure },
+        catchline: '',
+        bodyParts: [],
+        historyParts: [],
+        phase: 'awaitingHead',
+      }
+      continue
+    }
+
+    if (!open) continue
+
+    const pText = normalize(p.text)
+    if (pText === '') continue
+
+    if (open.phase === 'awaitingHead' && pText.startsWith('Sec.')) {
+      const headText = normalize(p.querySelectorAll('a')[0]?.text ?? '')
+      const catchMatch = headText.match(/^Sec\.\s+\S+\.\s+(.+?)\.?$/)
+      open.catchline = catchMatch ? catchMatch[1] : ''
+      const body = pText.slice(pText.indexOf(headText) + headText.length)
+      open.bodyParts.push(body)
+      open.phase = 'body'
+      continue
+    }
+
+    if (open.phase === 'history') {
+      open.historyParts.push(pText)
+      continue
+    }
+
+    if (HISTORY_START.test(pText)) {
+      open.phase = 'history'
+      open.historyParts.push(pText)
+      continue
+    }
+
+    open.bodyParts.push(pText)
+  }
+
+  if (open) sections.push(finalize(open))
+  return sections
+}

@@ -15,10 +15,13 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test:unit": "vitest run",
+    "test:integration": "RUN_LIVE_INGEST=1 vitest run --config vitest.integration.config.ts",
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:e2e"
   },
   "dependencies": {
+    "fflate": "0.8.2",
+    "node-html-parser": "6.1.13",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
