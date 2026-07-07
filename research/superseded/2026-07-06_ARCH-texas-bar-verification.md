@@ -1,3 +1,5 @@
+> **⚠️ SUPERSEDED (2026-07-06) — do not use as an architecture input.** This research's own findings (no official bar-status API; scraping texasbar.com is ToS-prohibited) triggered a re-examination of the underlying premise, concluding Texas's UPL exemption is "software + disclaimer" based, not licensure-gate based (LegalZoom/Rocket Lawyer operate under the same exemption while serving non-attorneys). Commit `fca8161` replaced the PRD-GATE feature this research was meant to support with PRD-DISC (disclaimer-only, no identity/license verification of any kind) in `specs/product_specs.md` §3.1. Kept here only as historical record of why the pivot happened — the recommendations below (self-attestation, Certificate of Good Standing upload, license-verification vendors, etc.) do not apply to the current product design.
+
 # Research: Programmatic Verification of Texas Attorney Bar Status (Install-Time + Periodic Gate)
 
 - **Date:** 2026-07-06
