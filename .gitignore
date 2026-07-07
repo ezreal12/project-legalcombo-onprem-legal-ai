@@ -1,1 +1,11 @@
 .groundwork-plans/
+
+# Build & test artifacts (TASK-001 scaffold)
+node_modules/
+out/
+release/
+dist/
+playwright-report/
+test-results/
+*.log
+*.tsbuildinfo
