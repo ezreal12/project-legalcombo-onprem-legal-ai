@@ -1,0 +1,9 @@
+id,cluster_id,type,plain_text,html,html_columbia,html_lawbox,xml_harvard,html_anon_2020,extracted_by_ocr
+o1,c1,020lead,"Line one, with a comma
+and a second line saying ""quoted"" here",,,,,,f
+o2,c1,040dissent,Dissent of the court,,,,,,f
+o3,c3,020lead,,<p>HTML only body with &amp; entity</p>,,,,,t
+o4,c4,020lead,Criminal appeal opinion text,,,,,,f
+o5,c2,020lead,California opinion body,,,,,,f
+o6,c5,020lead,New York opinion body,,,,,,f
+o7,c6,020lead,,,,,,,f
