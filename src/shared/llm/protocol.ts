@@ -110,7 +110,10 @@ function isPromptRequestShape(value: unknown): value is PromptRequest {
     typeof value.requestId === 'string' &&
     typeof value.prompt === 'string' &&
     (value.context === undefined || typeof value.context === 'string') &&
-    (value.maxTokens === undefined || typeof value.maxTokens === 'number')
+    // Number.isFinite (not a bare typeof check) rejects NaN/Infinity here, at the
+    // trust boundary; the *bound* (<=0 / > MAX_PROMPT_MAX_TOKENS) is still enforced
+    // at the engine layer per this file's own design (see comment above).
+    (value.maxTokens === undefined || Number.isFinite(value.maxTokens))
   )
 }
 

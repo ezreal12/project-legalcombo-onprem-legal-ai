@@ -11,7 +11,9 @@ import {
   type RequestMessage,
 } from '../../shared/llm/protocol'
 import {
+  ENGINE_DISCONNECTED_MESSAGE,
   LlmEngineError,
+  RAM_INSUFFICIENT_MESSAGE,
   type EmbedRequest,
   type EmbedResult,
   type LoadResult,
@@ -35,12 +37,6 @@ interface Pending {
   resolve: (value: unknown) => void
   reject: (err: unknown) => void
 }
-
-const RAM_INSUFFICIENT_MESSAGE =
-  '사용 가능한 메모리가 부족하여 AI 모델을 실행할 수 없습니다. 메모리를 확보한 뒤 다시 시도하세요.'
-
-const ENGINE_DISCONNECTED_MESSAGE =
-  'AI 모델 처리 프로세스와의 연결이 끊어졌습니다. 다시 시도해주세요.'
 
 export class LlmService {
   private transport?: Transport

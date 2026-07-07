@@ -8,7 +8,13 @@ import type {
   PromptCallOptions,
 } from '../../../src/utility/llm/binding'
 import { MODEL_CATALOG } from '../../../src/shared/llm/modelCatalog'
-import { LlmEngineError, MAX_PROMPT_MAX_TOKENS, type LoadOptions } from '../../../src/shared/llm/types'
+import {
+  LlmEngineError,
+  MAX_CONTEXT_LENGTH,
+  MAX_PROMPT_LENGTH,
+  MAX_PROMPT_MAX_TOKENS,
+  type LoadOptions,
+} from '../../../src/shared/llm/types'
 
 const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' })
 
@@ -165,6 +171,40 @@ describe('NodeLlamaCppEngine.prompt', () => {
     await expect(
       engine.prompt({ requestId: 'r6', prompt: 'hi', maxTokens: MAX_PROMPT_MAX_TOKENS + 1 }),
     ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
+  })
+
+  it('rejects with INVALID_REQUEST for a non-finite or negative maxTokens (NaN/Infinity/negative bypass)', async () => {
+    const binding = new FakeBinding(['x'])
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1, 2]) })
+    await engine.load(loadOpts())
+
+    for (const bad of [NaN, Infinity, -Infinity, -1]) {
+      await expect(
+        engine.prompt({ requestId: 'r-bad', prompt: 'hi', maxTokens: bad }),
+      ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
+    }
+  })
+
+  it('rejects with INVALID_REQUEST when prompt exceeds MAX_PROMPT_LENGTH', async () => {
+    const binding = new FakeBinding(['x'])
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1, 2]) })
+    await engine.load(loadOpts())
+
+    const tooLong = 'x'.repeat(MAX_PROMPT_LENGTH + 1)
+    await expect(engine.prompt({ requestId: 'r7', prompt: tooLong })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    })
+  })
+
+  it('rejects with INVALID_REQUEST when context exceeds MAX_CONTEXT_LENGTH', async () => {
+    const binding = new FakeBinding(['x'])
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1, 2]) })
+    await engine.load(loadOpts())
+
+    const tooLong = 'x'.repeat(MAX_CONTEXT_LENGTH + 1)
+    await expect(engine.prompt({ requestId: 'r8', prompt: 'hi', context: tooLong })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    })
   })
 
   it('aggregates tokens and computes metrics from clock deltas', async () => {

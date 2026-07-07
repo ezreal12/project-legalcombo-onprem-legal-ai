@@ -2,6 +2,7 @@
 // Distinct from TASK-010's ingest-time embedding: this serves live query vectors.
 
 import type { EmbeddingHandle, LlamaHandle, ModelHandle, NodeLlamaCppBinding } from './binding'
+import { disposeLlamaModel, loadLlamaModel } from './loadLlamaModel'
 import {
   LlmEngineError,
   MAX_EMBED_TEXTS,
@@ -23,17 +24,15 @@ export class NodeLlamaCppEmbeddingEngine implements EmbeddingEngine {
     if (this.context) {
       throw new LlmEngineError('ALREADY_LOADED', 'Embedding model already loaded; call unload() first.')
     }
-    try {
-      const llama = await this.binding.getLlama({ gpu: false, buildTarget: options.buildTarget })
-      const model = await llama.loadModel({ modelPath: options.modelPath })
-      const context = await model.createEmbeddingContext()
-      this.llama = llama
-      this.model = model
-      this.context = context
-    } catch (err) {
-      if (err instanceof LlmEngineError) throw err
-      throw new LlmEngineError('LOAD_FAILED', `Embedding model load failed: ${(err as Error).message}`)
-    }
+    const { llama, model, extra: context } = await loadLlamaModel(
+      this.binding,
+      options,
+      'Embedding model load failed',
+      (_llama, m) => m.createEmbeddingContext(),
+    )
+    this.llama = llama
+    this.model = model
+    this.context = context
   }
 
   async embed(request: EmbedRequest): Promise<EmbedResult> {
@@ -65,8 +64,7 @@ export class NodeLlamaCppEmbeddingEngine implements EmbeddingEngine {
   }
 
   async unload(): Promise<void> {
-    await this.model?.dispose()
-    await this.llama?.dispose()
+    await disposeLlamaModel(this.llama, this.model)
     this.context = undefined
     this.model = undefined
     this.llama = undefined

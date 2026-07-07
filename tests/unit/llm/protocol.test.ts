@@ -83,4 +83,26 @@ describe('protocol type guards', () => {
     // 'embed' request with a non-string element in texts.
     expect(isRequestMessage({ type: 'embed', id: 'x', request: { texts: ['ok', 42] } })).toBe(false)
   })
+
+  it('rejects prompt/promptStreaming requests with a non-finite maxTokens', () => {
+    // typeof NaN === 'number' and typeof Infinity === 'number', so a bare
+    // typeof check would let these through; the guard must use Number.isFinite.
+    expect(
+      isRequestMessage({ type: 'prompt', id: 'x', request: { requestId: 'r1', prompt: 'hi', maxTokens: NaN } }),
+    ).toBe(false)
+    expect(
+      isRequestMessage({
+        type: 'prompt',
+        id: 'x',
+        request: { requestId: 'r1', prompt: 'hi', maxTokens: Infinity },
+      }),
+    ).toBe(false)
+    expect(
+      isRequestMessage({
+        type: 'promptStreaming',
+        id: 'x',
+        request: { requestId: 'r1', prompt: 'hi', maxTokens: -Infinity },
+      }),
+    ).toBe(false)
+  })
 })

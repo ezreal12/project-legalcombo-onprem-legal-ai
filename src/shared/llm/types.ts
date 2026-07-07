@@ -86,6 +86,17 @@ export const MAX_PROMPT_MAX_TOKENS = 4096
 export const MAX_EMBED_TEXTS = 256
 /** Upper bound (in UTF-16 code units) on a single embed() text. */
 export const MAX_EMBED_TEXT_LENGTH = 8192
+/** Upper bound (in UTF-16 code units) on PromptRequest.prompt; guards the native context from an oversized request. */
+export const MAX_PROMPT_LENGTH = 8192
+/** Upper bound (in UTF-16 code units) on PromptRequest.context (RAG-retrieved text). */
+export const MAX_CONTEXT_LENGTH = 32768
+
+/** User-facing (Korean) message shown when RAM is below the minimum required to run any model tier. */
+export const RAM_INSUFFICIENT_MESSAGE =
+  '사용 가능한 메모리가 부족하여 AI 모델을 실행할 수 없습니다. 메모리를 확보한 뒤 다시 시도하세요.'
+/** User-facing (Korean) message shown when the LLM utility process disconnects before responding. */
+export const ENGINE_DISCONNECTED_MESSAGE =
+  'AI 모델 처리 프로세스와의 연결이 끊어졌습니다. 다시 시도해주세요.'
 
 export class LlmEngineError extends Error {
   constructor(

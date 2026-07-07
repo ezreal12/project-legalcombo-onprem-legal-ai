@@ -4,10 +4,14 @@
 // latency via an injected clock, and supports cooperative abort.
 
 import type { ChatSessionHandle, LlamaHandle, ModelHandle, NodeLlamaCppBinding } from './binding'
+import { disposeLlamaModel, loadLlamaModel } from './loadLlamaModel'
 import { MODEL_CATALOG } from '../../shared/llm/modelCatalog'
 import {
   LlmEngineError,
+  MAX_CONTEXT_LENGTH,
+  MAX_PROMPT_LENGTH,
   MAX_PROMPT_MAX_TOKENS,
+  RAM_INSUFFICIENT_MESSAGE,
   type LlmEngine,
   type LoadOptions,
   type LoadResult,
@@ -18,9 +22,6 @@ import {
 } from '../../shared/llm/types'
 
 const DEFAULT_CONTEXT_SIZE = 4096
-
-const RAM_INSUFFICIENT_MESSAGE =
-  '사용 가능한 메모리가 부족하여 AI 모델을 실행할 수 없습니다. 메모리를 확보한 뒤 다시 시도하세요.'
 
 export interface EngineDeps {
   clock: () => number
@@ -57,25 +58,23 @@ export class NodeLlamaCppEngine implements LlmEngine {
     }
 
     const start = this.deps.clock()
-    try {
-      const llama = await this.binding.getLlama({ gpu: false, buildTarget: options.buildTarget })
-      const model = await llama.loadModel({ modelPath: options.modelPath })
-      const contextSize = options.contextSize ?? DEFAULT_CONTEXT_SIZE
-      const session = await model.createChatSession({ contextSize })
+    const contextSize = options.contextSize ?? DEFAULT_CONTEXT_SIZE
+    const { llama, model, extra: session } = await loadLlamaModel(
+      this.binding,
+      options,
+      'Model load failed',
+      (_llama, m) => m.createChatSession({ contextSize }),
+    )
 
-      this.llama = llama
-      this.model = model
-      this.session = session
+    this.llama = llama
+    this.model = model
+    this.session = session
 
-      return {
-        tier,
-        modelPath: options.modelPath,
-        contextSize,
-        loadDurationMs: this.deps.clock() - start,
-      }
-    } catch (err) {
-      if (err instanceof LlmEngineError) throw err
-      throw new LlmEngineError('LOAD_FAILED', `Model load failed: ${(err as Error).message}`)
+    return {
+      tier,
+      modelPath: options.modelPath,
+      contextSize,
+      loadDurationMs: this.deps.clock() - start,
     }
   }
 
@@ -94,8 +93,7 @@ export class NodeLlamaCppEngine implements LlmEngine {
   async unload(): Promise<void> {
     for (const controller of this.inflight.values()) controller.abort()
     this.inflight.clear()
-    await this.model?.dispose()
-    await this.llama?.dispose()
+    await disposeLlamaModel(this.llama, this.model)
     this.session = undefined
     this.model = undefined
     this.llama = undefined
@@ -109,10 +107,25 @@ export class NodeLlamaCppEngine implements LlmEngine {
     if (!session) {
       throw new LlmEngineError('NOT_LOADED', 'No model loaded; call load() first.')
     }
-    if (request.maxTokens !== undefined && (request.maxTokens <= 0 || request.maxTokens > MAX_PROMPT_MAX_TOKENS)) {
+    if (
+      request.maxTokens !== undefined &&
+      (!Number.isFinite(request.maxTokens) || request.maxTokens <= 0 || request.maxTokens > MAX_PROMPT_MAX_TOKENS)
+    ) {
       throw new LlmEngineError(
         'INVALID_REQUEST',
-        `maxTokens must be between 1 and ${MAX_PROMPT_MAX_TOKENS} (got ${request.maxTokens}).`,
+        `maxTokens must be a finite number between 1 and ${MAX_PROMPT_MAX_TOKENS} (got ${request.maxTokens}).`,
+      )
+    }
+    if (request.prompt.length > MAX_PROMPT_LENGTH) {
+      throw new LlmEngineError(
+        'INVALID_REQUEST',
+        `Prompt length ${request.prompt.length} exceeds the limit of ${MAX_PROMPT_LENGTH} characters.`,
+      )
+    }
+    if (request.context !== undefined && request.context.length > MAX_CONTEXT_LENGTH) {
+      throw new LlmEngineError(
+        'INVALID_REQUEST',
+        `Context length ${request.context.length} exceeds the limit of ${MAX_CONTEXT_LENGTH} characters.`,
       )
     }
 
