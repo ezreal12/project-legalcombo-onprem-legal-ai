@@ -6,9 +6,13 @@ directories:
 files:
   - out/**
   - package.json
+# Rebuild native addons (better-sqlite3-multiple-ciphers) against the Electron
+# ABI at package time; the .node binary must be unpacked from the asar to load.
+npmRebuild: true
 # node-llama-cpp ships a native binary that cannot load from inside the ASAR
 # archive; unpack it (DR-002 §4.2). Packaging itself remains TASK-008.
 asarUnpack:
+  - "**/*.node"
   - "**/node_modules/node-llama-cpp/**"
   - "**/node_modules/@node-llama-cpp/**"
 win:
