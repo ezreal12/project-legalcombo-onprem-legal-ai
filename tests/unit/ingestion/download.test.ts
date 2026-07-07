@@ -97,4 +97,38 @@ describe('downloadFile', () => {
       downloadFile(url, dest, { expectedSha256: 'deadbeef' }),
     ).rejects.toThrow(/sha256/i)
   })
+
+  it('rejects with the underlying error once retries are exhausted', async () => {
+    let attempts = 0
+    const url = await listen((_req, res) => {
+      attempts += 1
+      // Always send a truncated body then destroy the socket — every attempt fails.
+      res.writeHead(200, { 'Content-Length': String(payload.length) })
+      res.write(payload.subarray(0, 100))
+      res.socket?.destroy()
+    })
+    const dest = join(tmp, 'out.bin')
+
+    await expect(downloadFile(url, dest, { retries: 2 })).rejects.toThrow()
+    // Initial attempt + 2 retries = 3 total requests.
+    expect(attempts).toBe(3)
+  })
+
+  it('rejects with an HTTP error for a 4xx/5xx response', async () => {
+    const url = await listen((_req, res) => {
+      res.writeHead(404, { 'Content-Length': '0' })
+      res.end()
+    })
+    const dest = join(tmp, 'out.bin')
+
+    await expect(downloadFile(url, dest, { retries: 0 })).rejects.toThrow(/HTTP 404/)
+  })
+
+  // The Content-Length-mismatch-without-error branch (download.ts's
+  // `received < contentLength` check on a clean `ws.finish`) is covered
+  // separately in download.contentLengthMismatch.test.ts: verified directly
+  // that Node's own HTTP client parser treats a real server truncating a
+  // declared-Content-Length body as 'aborted'/'error' before a clean finish
+  // is reachable, so that branch can only be exercised with a mocked
+  // transport, not a real http.Server here.
 })

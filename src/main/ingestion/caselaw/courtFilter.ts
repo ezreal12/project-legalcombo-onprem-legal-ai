@@ -50,6 +50,11 @@ export function filterTexasCaselaw(
   config: FilterConfig,
 ): FilterHandle {
   const courtSet = new Set(config.courtCodes)
+  // Intern court codes to the ~3 canonical string instances from
+  // config.courtCodes instead of retaining a fresh csv-parse-allocated
+  // string per docket row — txDocketToCourt can hold millions of entries
+  // at full scale, all with a value drawn from this tiny fixed set.
+  const courtIntern = new Map(config.courtCodes.map((c) => [c, c]))
   const counts: PerCourtCounts = {}
   for (const court of config.courtCodes) {
     counts[court] = { clusters: 0, opinions: 0 }
@@ -67,7 +72,7 @@ export function filterTexasCaselaw(
     const txDocketToCourt = new Map<string, string>()
     for await (const row of sources.dockets) {
       if (courtSet.has(row.court_id)) {
-        txDocketToCourt.set(row.id, row.court_id)
+        txDocketToCourt.set(row.id, courtIntern.get(row.court_id)!)
       }
     }
 

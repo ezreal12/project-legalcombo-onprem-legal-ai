@@ -3,15 +3,12 @@
 // interrupted transfer via a Range request from the current on-disk size,
 // retries transient mid-stream failures, and verifies a sha256 over the result.
 
-import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, promises as fsp } from 'node:fs'
+import { createWriteStream, promises as fsp } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
+import { hashFile, type HashResult } from '../common/hash'
 
-export interface DownloadResult {
-  bytes: number
-  sha256: string
-}
+export type DownloadResult = HashResult
 
 export interface DownloadOptions {
   /** Max retries after a mid-stream failure (default 3). */
@@ -106,18 +103,4 @@ async function currentSize(path: string): Promise<number> {
   } catch {
     return 0
   }
-}
-
-function hashFile(path: string): Promise<DownloadResult> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha256')
-    let bytes = 0
-    const rs = createReadStream(path)
-    rs.on('data', (chunk: Buffer) => {
-      bytes += chunk.length
-      hash.update(chunk)
-    })
-    rs.on('end', () => resolve({ bytes, sha256: hash.digest('hex') }))
-    rs.on('error', reject)
-  })
 }

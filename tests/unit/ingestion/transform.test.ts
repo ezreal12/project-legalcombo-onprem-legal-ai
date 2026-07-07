@@ -63,6 +63,14 @@ describe('transformOpinion', () => {
     expect(doc.provenance.updateCadence).toBe('quarterly')
   })
 
+  it('records extractedByOcr as false (not undefined) for a CSV row with extracted_by_ocr=f', () => {
+    const doc = transformOpinion({
+      ...baseParams,
+      opinionRow: { id: '4', cluster_id: '42', type: '020lead', plain_text: 'x', extracted_by_ocr: 'f' },
+    })
+    expect(doc.provenance.extractedByOcr).toBe(false)
+  })
+
   it('falls back to case_name_full when case_name is empty', () => {
     const doc = transformOpinion({
       ...baseParams,

@@ -4,12 +4,13 @@
 // full scale. Output goes to {outDir}/caselaw/{ingestRunId}/ so a quarterly
 // re-run never clobbers a prior good corpus.
 
-import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, promises as fsp } from 'node:fs'
+import { createWriteStream, promises as fsp } from 'node:fs'
+import { once } from 'node:events'
 import { join } from 'node:path'
 import { bulkFileName, type CaselawTable } from './bulkFiles'
 import { filterTexasCaselaw } from './courtFilter'
 import { openCsv } from './csvStream'
+import { hashFile } from '../common/hash'
 import {
   buildManifest,
   ingestRunId as buildIngestRunId,
@@ -37,6 +38,13 @@ export interface IngestParams {
   toolVersion?: string
   /** Optional cap on emitted documents for a bounded smoke slice. */
   limit?: number
+  /**
+   * Pre-computed {bytes, sha256} for tables whose hash is already known (e.g.
+   * from a just-completed downloadFile() call). Avoids a redundant full-file
+   * re-hash pass over multi-GB tables; tables absent here are hashed fresh
+   * (the --tables-dir path, where no prior download occurred).
+   */
+  knownHashes?: Partial<Record<CaselawTable, { bytes: number; sha256: string }>>
 }
 
 export interface IngestResult {
@@ -78,7 +86,7 @@ export async function ingestCaselaw(params: IngestParams): Promise<IngestResult>
 
   const documentCount = await writeNdjson(documents, documentsPath, params.limit)
 
-  const files = await hashTableFiles(params.tablePaths, params.snapshotDate)
+  const files = await hashTableFiles(params.tablePaths, params.snapshotDate, params.knownHashes)
   const manifest = buildManifest({
     snapshotDate: params.snapshotDate,
     retrievedAt,
@@ -124,30 +132,13 @@ async function writeNdjson(
 async function hashTableFiles(
   tablePaths: Record<CaselawTable, string>,
   snapshotDate: string,
+  knownHashes: Partial<Record<CaselawTable, { bytes: number; sha256: string }>> = {},
 ): Promise<FileManifestEntry[]> {
   const tables = Object.keys(tablePaths) as CaselawTable[]
   return Promise.all(
     tables.map(async (table) => {
-      const { bytes, sha256 } = await hashFile(tablePaths[table])
+      const { bytes, sha256 } = knownHashes[table] ?? (await hashFile(tablePaths[table]))
       return { name: bulkFileName(table, snapshotDate), bytes, sha256 }
     }),
   )
-}
-
-function hashFile(path: string): Promise<{ bytes: number; sha256: string }> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha256')
-    let bytes = 0
-    const rs = createReadStream(path)
-    rs.on('data', (chunk: Buffer) => {
-      bytes += chunk.length
-      hash.update(chunk)
-    })
-    rs.on('end', () => resolve({ bytes, sha256: hash.digest('hex') }))
-    rs.on('error', reject)
-  })
-}
-
-function once(emitter: NodeJS.EventEmitter, event: string): Promise<void> {
-  return new Promise((resolve) => emitter.once(event, () => resolve()))
 }

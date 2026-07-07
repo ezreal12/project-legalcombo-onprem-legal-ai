@@ -110,6 +110,32 @@ describe('ingestCaselaw (end-to-end over fixtures)', () => {
     expect(current.ingestRunId).toBe(result.ingestRunId)
   })
 
+  it('reuses a pre-computed hash instead of re-hashing a table file that was already downloaded', async () => {
+    // A sentinel that could never be the real sha256/bytes of courts.csv —
+    // if this shows up in the manifest, hashTableFiles used the known value
+    // instead of paying for another full read of the file.
+    const knownHash = { bytes: 999999, sha256: 'a'.repeat(64) }
+
+    const result = await ingestCaselaw({
+      snapshotDate: '2026-06-30',
+      outDir: tmp,
+      courtCodes: ['tex', 'texapp', 'texcrimapp'],
+      tablePaths: fixtureTablePaths(),
+      retrievedAt: new Date('2026-07-07T03:15:00Z'),
+      toolVersion: '0.1.0',
+      knownHashes: { courts: knownHash },
+    })
+
+    const courtsEntry = result.manifest.files.find((f) => f.name.startsWith('courts-'))!
+    expect(courtsEntry.sha256).toBe(knownHash.sha256)
+    expect(courtsEntry.bytes).toBe(knownHash.bytes)
+
+    // Tables with no known hash are still hashed for real.
+    const docketsEntry = result.manifest.files.find((f) => f.name.startsWith('dockets-'))!
+    expect(docketsEntry.sha256).not.toBe(knownHash.sha256)
+    expect(docketsEntry.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
   it('honors a limit for a bounded smoke slice', async () => {
     const result = await ingestCaselaw({
       snapshotDate: '2026-06-30',

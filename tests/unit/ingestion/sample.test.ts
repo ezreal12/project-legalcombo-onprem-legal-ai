@@ -27,9 +27,15 @@ function doc(id: string, text: string): IngestedDocument {
 
 const docs = Array.from({ length: 50 }, (_, i) => doc(`o${i}`, `Body text number ${i} `.repeat(20)))
 
+/** Wraps an array as an async iterable, mirroring how a streamed NDJSON read
+ *  feeds sampleDocuments one document at a time (never a materialized array). */
+async function* asAsyncIterable<T>(items: T[]): AsyncGenerator<T> {
+  for (const item of items) yield item
+}
+
 describe('sampleDocuments', () => {
-  it('returns exactly n previews with title and a truncated text preview', () => {
-    const previews = sampleDocuments(docs, 10, 123)
+  it('returns exactly n previews with title and a truncated text preview', async () => {
+    const previews = await sampleDocuments(docs, 10, 123)
     expect(previews).toHaveLength(10)
     for (const p of previews) {
       expect(p.title).toMatch(/^Case o\d+$/)
@@ -38,20 +44,51 @@ describe('sampleDocuments', () => {
     }
   })
 
-  it('is deterministic for a fixed seed', () => {
-    const a = sampleDocuments(docs, 5, 42).map((p) => p.id)
-    const b = sampleDocuments(docs, 5, 42).map((p) => p.id)
+  it('is deterministic for a fixed seed', async () => {
+    const a = (await sampleDocuments(docs, 5, 42)).map((p) => p.id)
+    const b = (await sampleDocuments(docs, 5, 42)).map((p) => p.id)
     expect(a).toEqual(b)
   })
 
-  it('selects a different set for a different seed', () => {
-    const a = sampleDocuments(docs, 5, 1).map((p) => p.id)
-    const b = sampleDocuments(docs, 5, 999).map((p) => p.id)
+  it('selects a different set for a different seed', async () => {
+    const a = (await sampleDocuments(docs, 5, 1)).map((p) => p.id)
+    const b = (await sampleDocuments(docs, 5, 999)).map((p) => p.id)
     expect(a).not.toEqual(b)
   })
 
-  it('returns all documents when n exceeds the corpus size', () => {
+  it('returns all documents when n exceeds the corpus size', async () => {
     const small = docs.slice(0, 3)
-    expect(sampleDocuments(small, 10, 7)).toHaveLength(3)
+    expect(await sampleDocuments(small, 10, 7)).toHaveLength(3)
+  })
+
+  it('reservoir-samples from an async iterable, consuming it exactly once without materializing it first', async () => {
+    let yielded = 0
+    async function* countingGen(): AsyncGenerator<IngestedDocument> {
+      for (const d of docs) {
+        yielded += 1
+        yield d
+      }
+    }
+
+    const previews = await sampleDocuments(countingGen(), 10, 123)
+
+    expect(previews).toHaveLength(10)
+    expect(yielded).toBe(docs.length) // the source was streamed through, once
+    // Every sampled id must be a real, unique document from the source.
+    const ids = previews.map((p) => p.id)
+    expect(new Set(ids).size).toBe(10)
+    for (const id of ids) expect(docs.some((d) => d.id === id)).toBe(true)
+  })
+
+  it('gives every document a chance of being selected from an async stream (not just a prefix)', async () => {
+    // Sample many times with different seeds; over enough draws, ids from
+    // late in the stream must appear — proves this isn't just "take first n".
+    const lateIds = new Set(docs.slice(-5).map((d) => d.id))
+    let sawLateId = false
+    for (let seed = 0; seed < 30 && !sawLateId; seed++) {
+      const previews = await sampleDocuments(asAsyncIterable(docs), 5, seed)
+      if (previews.some((p) => lateIds.has(p.id))) sawLateId = true
+    }
+    expect(sawLateId).toBe(true)
   })
 })

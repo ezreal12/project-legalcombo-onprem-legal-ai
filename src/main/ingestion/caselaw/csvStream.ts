@@ -21,6 +21,12 @@ export async function* parseCsvStream(input: Readable): AsyncGenerator<CsvRow> {
       skipEmptyLines: true,
     }),
   )
+  // `.pipe()` does not forward 'error' events from source to destination, so
+  // an upstream fs/decompression failure (missing file, corrupt bz2, EACCES,
+  // ...) would otherwise crash the process instead of rejecting here. Destroy
+  // the parser with the source's error so `for await` surfaces it as a
+  // catchable rejection.
+  input.on('error', (err) => parser.destroy(err))
   for await (const record of parser) {
     yield record as CsvRow
   }
@@ -28,7 +34,13 @@ export async function* parseCsvStream(input: Readable): AsyncGenerator<CsvRow> {
 
 /** Decompresses a `.csv.bz2` file and parses it row-by-row (bounded memory). */
 export function readCsvBz2(path: string): AsyncGenerator<CsvRow> {
-  const decompressed = createReadStream(path).pipe(unbzip2())
+  const fileStream = createReadStream(path)
+  const decompressed = fileStream.pipe(unbzip2())
+  // Same '.pipe() drops errors' issue as above: forward fs errors on the raw
+  // file stream into the decompressed stream so parseCsvStream's own
+  // forwarding (attached to `decompressed` as its `input`) carries them
+  // through to the parser and the async iterator.
+  fileStream.on('error', (err) => decompressed.destroy(err))
   return parseCsvStream(decompressed)
 }
 

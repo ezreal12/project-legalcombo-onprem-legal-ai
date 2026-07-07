@@ -45,4 +45,20 @@ describe('readCsvBz2', () => {
       { id: 's2', reporter: 'Tex.', page: '42' },
     ])
   })
+
+  it('surfaces a missing .bz2 file as a catchable rejection, not an unhandled error', async () => {
+    // unbzip2-stream's own internal pipe re-labels the upstream ENOENT as a
+    // generic 'Premature close' once the source is destroyed with an error;
+    // the contract under test is that it *rejects* at all, rather than
+    // crashing the process with an unhandled 'error' event.
+    await expect(drain(readCsvBz2(join(FIX, 'does-not-exist.csv.bz2')))).rejects.toThrow()
+  })
+})
+
+describe('parseCsvStream error propagation', () => {
+  it('surfaces a missing source file as a catchable rejection, not an unhandled error', async () => {
+    await expect(
+      drain(parseCsvStream(createReadStream(join(FIX, 'does-not-exist.csv')))),
+    ).rejects.toThrow(/ENOENT/)
+  })
 })

@@ -14,16 +14,31 @@ export interface DocumentPreview {
 const PREVIEW_CHARS = 200
 
 /**
- * Returns up to `n` document previews chosen by a seeded PRNG. Deterministic
- * for a given seed so a re-run reproduces the same sample for review.
+ * Returns up to `n` document previews chosen by a seeded PRNG, via streaming
+ * reservoir sampling (Algorithm R). `docs` is consumed exactly once and only
+ * up to `n` documents are ever held in memory at a time — safe to feed a
+ * multi-GB NDJSON corpus streamed line-by-line rather than an in-memory
+ * array. Deterministic for a given seed so a re-run reproduces the same
+ * sample for review.
  */
-export function sampleDocuments(
-  docs: IngestedDocument[],
+export async function sampleDocuments(
+  docs: AsyncIterable<IngestedDocument> | Iterable<IngestedDocument>,
   n: number,
   seed = 1,
-): DocumentPreview[] {
-  const chosen = pickIndices(docs.length, n, seed)
-  return chosen.map((i) => toPreview(docs[i]))
+): Promise<DocumentPreview[]> {
+  const rand = mulberry32(seed)
+  const reservoir: IngestedDocument[] = []
+  let i = 0
+  for await (const doc of docs) {
+    if (i < n) {
+      reservoir.push(doc)
+    } else {
+      const j = Math.floor(rand() * (i + 1))
+      if (j < n) reservoir[j] = doc
+    }
+    i += 1
+  }
+  return reservoir.map(toPreview)
 }
 
 function toPreview(doc: IngestedDocument): DocumentPreview {
@@ -34,18 +49,6 @@ function toPreview(doc: IngestedDocument): DocumentPreview {
     date: doc.date,
     textPreview: doc.fullText.slice(0, PREVIEW_CHARS),
   }
-}
-
-/** Seeded partial Fisher-Yates: first `k` picks of a shuffled index list. */
-function pickIndices(size: number, k: number, seed: number): number[] {
-  const count = Math.min(k, size)
-  const indices = Array.from({ length: size }, (_, i) => i)
-  const rand = mulberry32(seed)
-  for (let i = 0; i < count; i++) {
-    const j = i + Math.floor(rand() * (size - i))
-    ;[indices[i], indices[j]] = [indices[j], indices[i]]
-  }
-  return indices.slice(0, count)
 }
 
 /** Small deterministic PRNG (mulberry32). */
