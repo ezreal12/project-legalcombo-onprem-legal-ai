@@ -4,14 +4,19 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // on import, so both electron and ./bootstrap must be mocked before that
 // import happens. vi.hoisted lets the mock factories share these spies.
 const electronMock = vi.hoisted(() => {
+  const os = require('node:os') as typeof import('node:os')
   const browserWindowCtor = vi.fn()
   return {
     app: {
       whenReady: vi.fn(() => Promise.resolve()),
       quit: vi.fn(),
       on: vi.fn(),
+      // TASK-005: the pre-bootstrap error logger reads these before bootstrap() runs.
+      getVersion: vi.fn(() => '0.0.0-test'),
+      getPath: vi.fn(() => os.tmpdir()),
     },
     dialog: { showErrorBox: vi.fn() },
+    shell: { showItemInFolder: vi.fn() },
     BrowserWindow: Object.assign(
       browserWindowCtor,
       { getAllWindows: vi.fn(() => []) },

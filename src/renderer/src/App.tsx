@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { DisclaimerGate } from './components/DisclaimerGate'
 import { DisclaimerBanner } from './components/DisclaimerBanner'
+import { ReportProblem } from './components/ReportProblem'
 
 export function App(): JSX.Element {
   return (
@@ -11,6 +12,10 @@ export function App(): JSX.Element {
         <main data-testid="main-content" tabIndex={-1}>
           <DisclaimerBanner />
         </main>
+        {/* Report-a-problem lives inside the acknowledged app shell, not on the first-run
+            gate: the disclaimer screen must expose only its single acknowledge control
+            (TASK-004 compliance). Once acknowledged it is present on every screen. */}
+        <ReportProblem />
       </DisclaimerGate>
     </>
   )
