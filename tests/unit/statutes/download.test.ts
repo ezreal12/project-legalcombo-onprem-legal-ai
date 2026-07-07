@@ -7,6 +7,7 @@ import { fetchManifest, downloadCodeZip } from '../../../src/main/ingestion/stat
 import {
   MAX_RESPONSE_BYTES,
   MAX_ENTRY_DECOMPRESSED_BYTES,
+  MAX_TOTAL_DECOMPRESSED_BYTES,
 } from '../../../src/main/ingestion/statutes/download'
 import type { HttpFetch, HttpResponse } from '../../../src/main/ingestion/statutes/download'
 
@@ -96,5 +97,57 @@ describe('downloadCodeZip', () => {
     await expect(
       downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
     ).rejects.toThrow(/decompressed/)
+  })
+
+  it('rejects a zip whose entries are each under the per-entry cap but together exceed the total cap', async () => {
+    // Four ~16 MB entries: each below the 20 MB per-entry cap, but summing past
+    // the 60 MB aggregate cap — the many-small-files decompression-bomb variant.
+    const entryBytes = Math.ceil((MAX_TOTAL_DECOMPRESSED_BYTES + 4 * 1024 * 1024) / 4)
+    expect(entryBytes).toBeLessThan(MAX_ENTRY_DECOMPRESSED_BYTES)
+    const chunk = new Uint8Array(entryBytes)
+    const zipped = zipSync({ 'a.htm': chunk, 'b.htm': chunk, 'c.htm': chunk, 'd.htm': chunk })
+    const http: HttpFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+      arrayBuffer: async () => zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength),
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/total decompressed cap/)
+  })
+
+  it('throws a code-tagged error on a non-OK zip HTTP status', async () => {
+    const http: HttpFetch = async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+      arrayBuffer: async () => new ArrayBuffer(0),
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/TLC zip fetch failed for PE: HTTP 500/)
+  })
+
+  it('rejects an oversized response by its declared Content-Length before reading the body', async () => {
+    let bodyRead = false
+    const http: HttpFetch = async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: (name) => (name.toLowerCase() === 'content-length' ? String(MAX_RESPONSE_BYTES + 1) : null) },
+      json: async () => ({}),
+      arrayBuffer: async () => {
+        bodyRead = true
+        return new ArrayBuffer(0)
+      },
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/response cap/)
+    // The cap is enforced before the multi-MB body is ever materialized.
+    expect(bodyRead).toBe(false)
   })
 })
