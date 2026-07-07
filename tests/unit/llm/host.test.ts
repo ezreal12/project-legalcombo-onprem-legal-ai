@@ -14,6 +14,7 @@ class FakeTransport implements Transport {
   onMessage(h: (m: unknown) => void) {
     this.handler = h
   }
+  onClose() {}
   close() {}
   receive(m: RequestMessage) {
     return this.handler?.(m)
@@ -94,6 +95,41 @@ describe('LlmHost router', () => {
     expect(transport.byType('result')[0].result).toEqual({ vectors: [[9]], dimensions: 1 })
   })
 
+  it('routes loadEmbedding messages to the embedding engine and posts a result', async () => {
+    const transport = new FakeTransport()
+    const load = vi.fn(async () => undefined)
+    const host = new LlmHost(transport, engineStub(), embeddingStub({ load }))
+    host.start()
+
+    await transport.receive({
+      type: 'loadEmbedding',
+      id: 'req5',
+      options: { modelPath: '/e.gguf', buildTarget: 'noavx2' },
+    })
+
+    expect(load).toHaveBeenCalledWith({ modelPath: '/e.gguf', buildTarget: 'noavx2' })
+    const results = transport.byType('result')
+    expect(results).toHaveLength(1)
+    expect(results[0].id).toBe('req5')
+  })
+
+  it('unload disposes both the main engine and the embedding engine', async () => {
+    const transport = new FakeTransport()
+    const unload = vi.fn(async () => {})
+    const embeddingUnload = vi.fn(async () => {})
+    const host = new LlmHost(transport, engineStub({ unload }), embeddingStub({ unload: embeddingUnload }))
+    host.start()
+
+    await transport.receive({ type: 'unload', id: 'req6' })
+    // dispatch() awaits Promise.all([...]) — one more microtask hop than a
+    // single await, so flush a macrotask to let it settle before asserting.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(unload).toHaveBeenCalled()
+    expect(embeddingUnload).toHaveBeenCalled()
+    expect(transport.byType('result')[0].id).toBe('req6')
+  })
+
   it('maps an engine error to an error message with the LlmEngineError code', async () => {
     const transport = new FakeTransport()
     const load = vi.fn(async () => {
@@ -111,6 +147,26 @@ describe('LlmHost router', () => {
     const errors = transport.byType('error')
     expect(errors).toHaveLength(1)
     expect(errors[0]).toMatchObject({ id: 'req4', code: 'RAM_INSUFFICIENT', userMessage: 'user-facing' })
+  })
+
+  it('wraps a plain (non-LlmEngineError) thrown error into a LOAD_FAILED error message', async () => {
+    const transport = new FakeTransport()
+    const load = vi.fn(async () => {
+      throw new Error('native boom')
+    })
+    const host = new LlmHost(transport, engineStub({ load }), embeddingStub())
+    host.start()
+
+    await transport.receive({
+      type: 'load',
+      id: 'req7',
+      options: { modelPath: '/m', tier: 'top-q4', buildTarget: 'noavx2' },
+    })
+
+    const errors = transport.byType('error')
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ id: 'req7', code: 'LOAD_FAILED', message: 'native boom' })
+    expect(errors[0].userMessage).toBeUndefined()
   })
 
   it('ignores malformed inbound messages', async () => {

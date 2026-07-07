@@ -13,5 +13,10 @@ export function createLlmTransport(): Transport {
   const child = utilityProcess.fork(join(__dirname, 'llmHost.js'), [], { serviceName: 'llm-engine' })
   const { port1, port2 } = new MessageChannelMain()
   child.postMessage(null, [port2])
-  return new MessagePortMainTransport(port1)
+  const transport = new MessagePortMainTransport(port1)
+  // If the utility process dies/crashes, the port otherwise never signals
+  // closure on its own — proactively close so LlmService's onClose handler
+  // rejects any in-flight/future requests instead of hanging forever.
+  child.once('exit', () => transport.close())
+  return transport
 }

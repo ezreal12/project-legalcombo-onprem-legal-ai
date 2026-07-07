@@ -4,6 +4,8 @@
 import type { EmbeddingHandle, LlamaHandle, ModelHandle, NodeLlamaCppBinding } from './binding'
 import {
   LlmEngineError,
+  MAX_EMBED_TEXTS,
+  MAX_EMBED_TEXT_LENGTH,
   type BuildTarget,
   type EmbedRequest,
   type EmbedResult,
@@ -39,11 +41,26 @@ export class NodeLlamaCppEmbeddingEngine implements EmbeddingEngine {
     if (!context) {
       throw new LlmEngineError('NOT_LOADED', 'No embedding model loaded; call load() first.')
     }
-    const vectors: number[][] = []
-    for (const text of request.texts) {
-      const { vector } = await context.getEmbeddingFor(text)
-      vectors.push(vector)
+    if (request.texts.length > MAX_EMBED_TEXTS) {
+      throw new LlmEngineError(
+        'INVALID_REQUEST',
+        `Too many texts in one embed() call: ${request.texts.length} exceeds the limit of ${MAX_EMBED_TEXTS}.`,
+      )
     }
+    for (const text of request.texts) {
+      if (text.length > MAX_EMBED_TEXT_LENGTH) {
+        throw new LlmEngineError(
+          'INVALID_REQUEST',
+          `Text length ${text.length} exceeds the limit of ${MAX_EMBED_TEXT_LENGTH} characters.`,
+        )
+      }
+    }
+    // Issue all embedding calls concurrently (not sequentially) so
+    // LlamaEmbeddingContext can batch them into a single forward pass; order is
+    // preserved by Promise.all regardless of individual resolution order.
+    const vectors = (await Promise.all(request.texts.map((text) => context.getEmbeddingFor(text)))).map(
+      ({ vector }) => vector,
+    )
     return { vectors, dimensions: vectors[0]?.length ?? 0 }
   }
 

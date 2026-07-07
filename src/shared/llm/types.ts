@@ -77,6 +77,15 @@ export type LlmErrorCode =
   | 'ALREADY_LOADED'
   | 'LOAD_FAILED'
   | 'ABORTED'
+  | 'INVALID_REQUEST'
+  | 'ENGINE_DISCONNECTED'
+
+/** Upper bound on requested generation length; guards the native context from an unbounded/oversized request. */
+export const MAX_PROMPT_MAX_TOKENS = 4096
+/** Upper bound on how many texts a single embed() call may batch. */
+export const MAX_EMBED_TEXTS = 256
+/** Upper bound (in UTF-16 code units) on a single embed() text. */
+export const MAX_EMBED_TEXT_LENGTH = 8192
 
 export class LlmEngineError extends Error {
   constructor(

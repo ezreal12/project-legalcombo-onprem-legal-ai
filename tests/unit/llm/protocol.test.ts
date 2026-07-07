@@ -12,6 +12,7 @@ import {
 
 const requests: RequestMessage[] = [
   { type: 'load', id: 'a', options: { modelPath: '/m.gguf', tier: 'top-q4', buildTarget: 'noavx2' } },
+  { type: 'loadEmbedding', id: 'g', options: { modelPath: '/e.gguf', buildTarget: 'noavx2' } },
   { type: 'prompt', id: 'b', request: { requestId: 'r1', prompt: 'hi' } },
   { type: 'promptStreaming', id: 'c', request: { requestId: 'r2', prompt: 'hi' } },
   { type: 'embed', id: 'd', request: { texts: ['x', 'y'] } },
@@ -60,5 +61,26 @@ describe('protocol type guards', () => {
     expect(isResponseMessage(42)).toBe(false)
     // Right type tag but missing required correlation id.
     expect(isRequestMessage({ type: 'prompt' })).toBe(false)
+  })
+
+  it('rejects requests with a missing or malformed nested payload', () => {
+    // 'prompt' with no request payload at all.
+    expect(isRequestMessage({ type: 'prompt', id: 'x' })).toBe(false)
+    // 'prompt' request payload missing the required prompt string.
+    expect(isRequestMessage({ type: 'prompt', id: 'x', request: { requestId: 'r1' } })).toBe(false)
+    // 'prompt' request payload with a non-string prompt.
+    expect(isRequestMessage({ type: 'prompt', id: 'x', request: { requestId: 'r1', prompt: 42 } })).toBe(false)
+    // 'load' options missing modelPath.
+    expect(isRequestMessage({ type: 'load', id: 'x', options: { tier: 'top-q4', buildTarget: 'noavx2' } })).toBe(
+      false,
+    )
+    // 'loadEmbedding' options with a non-string buildTarget.
+    expect(
+      isRequestMessage({ type: 'loadEmbedding', id: 'x', options: { modelPath: '/e.gguf', buildTarget: 7 } }),
+    ).toBe(false)
+    // 'embed' request with a non-array texts field.
+    expect(isRequestMessage({ type: 'embed', id: 'x', request: { texts: 'not-an-array' } })).toBe(false)
+    // 'embed' request with a non-string element in texts.
+    expect(isRequestMessage({ type: 'embed', id: 'x', request: { texts: ['ok', 42] } })).toBe(false)
   })
 })

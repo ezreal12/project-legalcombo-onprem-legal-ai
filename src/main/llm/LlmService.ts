@@ -21,7 +21,7 @@ import {
 } from '../../shared/llm/types'
 import { selectModelTier, type MemoryInfo } from '../../shared/llm/hardwareTier'
 import { resolveBuildTarget, type CpuFeatures } from '../../shared/llm/cpuFeatures'
-import { resolveModelPath } from '../../shared/llm/modelCatalog'
+import { resolveEmbeddingModelPath, resolveModelPath } from '../../shared/llm/modelCatalog'
 
 export interface LlmServiceDeps {
   createTransport: () => Transport
@@ -38,6 +38,9 @@ interface Pending {
 
 const RAM_INSUFFICIENT_MESSAGE =
   '사용 가능한 메모리가 부족하여 AI 모델을 실행할 수 없습니다. 메모리를 확보한 뒤 다시 시도하세요.'
+
+const ENGINE_DISCONNECTED_MESSAGE =
+  'AI 모델 처리 프로세스와의 연결이 끊어졌습니다. 다시 시도해주세요.'
 
 export class LlmService {
   private transport?: Transport
@@ -65,6 +68,16 @@ export class LlmService {
       id: this.nextId(),
       options: { modelPath, tier, buildTarget },
     })) as LoadResult
+  }
+
+  async loadEmbedding(): Promise<void> {
+    const buildTarget = resolveBuildTarget(this.deps.detectCpuFeatures())
+    const modelPath = resolveEmbeddingModelPath(this.deps.modelsDir)
+    await this.request({
+      type: 'loadEmbedding',
+      id: this.nextId(),
+      options: { modelPath, buildTarget },
+    })
   }
 
   async prompt(request: PromptRequest): Promise<PromptResult> {
@@ -105,10 +118,29 @@ export class LlmService {
 
   private ensureTransport(): Transport {
     if (!this.transport) {
-      this.transport = this.deps.createTransport()
-      this.transport.onMessage((raw) => this.handleMessage(raw))
+      const transport = this.deps.createTransport()
+      transport.onMessage((raw) => this.handleMessage(raw))
+      transport.onClose(() => this.handleDisconnect())
+      this.transport = transport
     }
     return this.transport
+  }
+
+  // Fires when the utility process dies/crashes or the port otherwise closes.
+  // Without this, every in-flight and future request would hang forever since
+  // ensureTransport() would keep posting into a dead transport.
+  private handleDisconnect(): void {
+    const err = new LlmEngineError(
+      'ENGINE_DISCONNECTED',
+      'The LLM utility process disconnected before responding.',
+      ENGINE_DISCONNECTED_MESSAGE,
+    )
+    for (const pending of this.pending.values()) pending.reject(err)
+    this.pending.clear()
+    this.streamHandlers.clear()
+    // Drop the dead transport so the next call respawns a fresh one instead of
+    // posting into a closed port forever.
+    this.transport = undefined
   }
 
   private handleMessage(raw: unknown): void {

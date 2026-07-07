@@ -2,22 +2,29 @@ import { describe, expect, it, vi } from 'vitest'
 import { LlmService } from '../../../src/main/llm/LlmService'
 import type { Transport } from '../../../src/shared/llm/transport'
 import type { ResponseMessage } from '../../../src/shared/llm/protocol'
-import { GIB, MODEL_CATALOG, resolveModelPath } from '../../../src/shared/llm/modelCatalog'
+import { GIB, resolveEmbeddingModelPath, resolveModelPath } from '../../../src/shared/llm/modelCatalog'
 import type { MemoryInfo } from '../../../src/shared/llm/hardwareTier'
 import type { CpuFeatures } from '../../../src/shared/llm/cpuFeatures'
 
 class FakeTransport implements Transport {
   posted: any[] = []
   private handler?: (m: unknown) => void
+  private closeHandlers: Array<() => void> = []
   post(m: unknown) {
     this.posted.push(m)
   }
   onMessage(h: (m: unknown) => void) {
     this.handler = h
   }
+  onClose(h: () => void) {
+    this.closeHandlers.push(h)
+  }
   close() {}
   receive(m: ResponseMessage) {
     this.handler?.(m)
+  }
+  simulateDisconnect() {
+    for (const h of this.closeHandlers) h()
   }
   last(type: string) {
     return [...this.posted].reverse().find((p) => p.type === type)
@@ -69,6 +76,22 @@ describe('LlmService.load memory gating', () => {
     const { service, transport } = setup(AMPLE, { avx2: false, source: 'cpuinfo' })
     void service.load()
     expect(transport.last('load').options.buildTarget).toBe('noavx2')
+  })
+})
+
+describe('LlmService.loadEmbedding', () => {
+  it('posts a loadEmbedding request with the resolved embedding model path and build target', async () => {
+    const { service, transport } = setup(AMPLE, AVX2)
+    const pending = service.loadEmbedding()
+
+    const msg = transport.last('loadEmbedding')
+    expect(msg.options).toMatchObject({
+      buildTarget: 'avx2',
+      modelPath: resolveEmbeddingModelPath('/models'),
+    })
+
+    transport.receive({ type: 'result', id: msg.id, result: null })
+    await expect(pending).resolves.toBeUndefined()
   })
 })
 
@@ -125,8 +148,36 @@ describe('LlmService streaming and correlation', () => {
     service.abort('rr')
     expect(transport.last('abort')).toMatchObject({ requestId: 'rr' })
   })
+})
 
-  it('sanity: catalog path helper is the one used for load', () => {
-    expect(resolveModelPath('top-q5', '/models')).toBe('/models/' + MODEL_CATALOG['top-q5'].filename)
+describe('LlmService transport disconnect handling', () => {
+  it('rejects every in-flight request with ENGINE_DISCONNECTED when the transport closes', async () => {
+    const { service, transport } = setup(AMPLE)
+    const promptPending = service.prompt({ requestId: 'p1', prompt: 'x' })
+    const embedPending = service.embed({ texts: ['a'] })
+
+    transport.simulateDisconnect()
+
+    await expect(promptPending).rejects.toMatchObject({ code: 'ENGINE_DISCONNECTED' })
+    await expect(embedPending).rejects.toMatchObject({ code: 'ENGINE_DISCONNECTED' })
+  })
+
+  it('does not hang a request made after a disconnect — it respawns a fresh transport', async () => {
+    const { service, transport } = setup(AMPLE)
+    const orphaned = service.prompt({ requestId: 'p1', prompt: 'x' })
+    orphaned.catch(() => {})
+    transport.simulateDisconnect()
+    await expect(orphaned).rejects.toMatchObject({ code: 'ENGINE_DISCONNECTED' })
+
+    const pending = service.prompt({ requestId: 'p2', prompt: 'y' })
+    const msg = transport.last('prompt')
+    expect(msg.request.requestId).toBe('p2')
+
+    transport.receive({
+      type: 'result',
+      id: msg.id,
+      result: { requestId: 'p2', text: 'ok', aborted: false, metrics: { firstTokenLatencyMs: 1, totalDurationMs: 2, tokenCount: 1 } },
+    })
+    await expect(pending).resolves.toMatchObject({ text: 'ok' })
   })
 })

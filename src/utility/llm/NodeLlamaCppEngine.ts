@@ -7,6 +7,7 @@ import type { ChatSessionHandle, LlamaHandle, ModelHandle, NodeLlamaCppBinding }
 import { MODEL_CATALOG } from '../../shared/llm/modelCatalog'
 import {
   LlmEngineError,
+  MAX_PROMPT_MAX_TOKENS,
   type LlmEngine,
   type LoadOptions,
   type LoadResult,
@@ -107,6 +108,12 @@ export class NodeLlamaCppEngine implements LlmEngine {
     const session = this.session
     if (!session) {
       throw new LlmEngineError('NOT_LOADED', 'No model loaded; call load() first.')
+    }
+    if (request.maxTokens !== undefined && (request.maxTokens <= 0 || request.maxTokens > MAX_PROMPT_MAX_TOKENS)) {
+      throw new LlmEngineError(
+        'INVALID_REQUEST',
+        `maxTokens must be between 1 and ${MAX_PROMPT_MAX_TOKENS} (got ${request.maxTokens}).`,
+      )
     }
 
     const controller = new AbortController()

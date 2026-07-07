@@ -8,7 +8,7 @@ import type {
   PromptCallOptions,
 } from '../../../src/utility/llm/binding'
 import { MODEL_CATALOG } from '../../../src/shared/llm/modelCatalog'
-import { LlmEngineError, type LoadOptions } from '../../../src/shared/llm/types'
+import { LlmEngineError, MAX_PROMPT_MAX_TOKENS, type LoadOptions } from '../../../src/shared/llm/types'
 
 const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' })
 
@@ -119,6 +119,19 @@ describe('NodeLlamaCppEngine.load', () => {
     await engine.load(loadOpts())
     await expect(engine.load(loadOpts())).rejects.toMatchObject({ code: 'ALREADY_LOADED' })
   })
+
+  it('wraps a binding failure into LOAD_FAILED, preserving the original message', async () => {
+    const binding = new FakeBinding(['x'])
+    binding.getLlama = vi.fn(async () => {
+      throw new Error('native init boom')
+    })
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1]) })
+
+    await expect(engine.load(loadOpts())).rejects.toMatchObject({
+      code: 'LOAD_FAILED',
+      message: expect.stringContaining('native init boom'),
+    })
+  })
 })
 
 describe('NodeLlamaCppEngine.prompt', () => {
@@ -127,6 +140,31 @@ describe('NodeLlamaCppEngine.prompt', () => {
     await expect(engine.prompt({ requestId: 'r1', prompt: 'hi' })).rejects.toMatchObject({
       code: 'NOT_LOADED',
     })
+    await expect(engine.prompt({ requestId: 'r1', prompt: 'hi' })).rejects.toBeInstanceOf(LlmEngineError)
+  })
+
+  it('wraps a non-abort generation failure into LOAD_FAILED', async () => {
+    const binding = new FakeBinding(['x'])
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1, 2]) })
+    await engine.load(loadOpts())
+    binding.session.prompt = async () => {
+      throw new Error('native generation boom')
+    }
+
+    await expect(engine.prompt({ requestId: 'r5', prompt: 'hi' })).rejects.toMatchObject({
+      code: 'LOAD_FAILED',
+      message: expect.stringContaining('native generation boom'),
+    })
+  })
+
+  it('rejects with INVALID_REQUEST when maxTokens exceeds the configured ceiling', async () => {
+    const binding = new FakeBinding(['x'])
+    const engine = new NodeLlamaCppEngine(binding, { clock: makeClock([0, 1, 2]) })
+    await engine.load(loadOpts())
+
+    await expect(
+      engine.prompt({ requestId: 'r6', prompt: 'hi', maxTokens: MAX_PROMPT_MAX_TOKENS + 1 }),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
   })
 
   it('aggregates tokens and computes metrics from clock deltas', async () => {
@@ -196,9 +234,4 @@ describe('NodeLlamaCppEngine.unload', () => {
       code: 'NOT_LOADED',
     })
   })
-})
-
-it('exposes LlmEngineError instances for guard failures', async () => {
-  const engine = new NodeLlamaCppEngine(new FakeBinding(['x']), { clock: makeClock([0]) })
-  await expect(engine.prompt({ requestId: 'r', prompt: 'x' })).rejects.toBeInstanceOf(LlmEngineError)
 })

@@ -34,6 +34,10 @@ export class LlmHost {
         case 'load':
           this.postResult(msg.id, await this.engine.load(msg.options))
           break
+        case 'loadEmbedding':
+          await this.embeddingEngine.load(msg.options)
+          this.postResult(msg.id, null)
+          break
         case 'prompt':
           this.postResult(msg.id, await this.engine.prompt(msg.request))
           break
@@ -49,7 +53,7 @@ export class LlmHost {
           this.postResult(msg.id, await this.embeddingEngine.embed(msg.request))
           break
         case 'unload':
-          await this.engine.unload()
+          await Promise.all([this.engine.unload(), this.embeddingEngine.unload()])
           this.postResult(msg.id, null)
           break
         case 'abort':

@@ -7,7 +7,14 @@ import type { MessageEvent, MessagePortMain } from 'electron'
 import type { Transport } from './transport'
 
 export class MessagePortMainTransport implements Transport {
-  constructor(private readonly port: MessagePortMain) {}
+  private closeHandlers: Array<() => void> = []
+  private closed = false
+
+  constructor(private readonly port: MessagePortMain) {
+    // Fires when the OTHER end of the port disconnects (e.g. the utility process
+    // died); our own close() below also fans this out for the explicit-close path.
+    this.port.on('close', () => this.notifyClosed())
+  }
 
   post(message: unknown): void {
     this.port.postMessage(message)
@@ -19,7 +26,18 @@ export class MessagePortMainTransport implements Transport {
     this.port.start()
   }
 
+  onClose(handler: () => void): void {
+    this.closeHandlers.push(handler)
+  }
+
   close(): void {
     this.port.close()
+    this.notifyClosed()
+  }
+
+  private notifyClosed(): void {
+    if (this.closed) return
+    this.closed = true
+    for (const handler of this.closeHandlers) handler()
   }
 }
