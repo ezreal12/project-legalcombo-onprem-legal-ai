@@ -30,11 +30,15 @@ const SECTION_HEAD = /^(?:Sec|Art)\.\s/
 const SECTION_HEAD_TEXT = /^(?:Sec|Art)\.\s+\S+\.\s+(.+?)\.?$/
 
 // Section numbers are taken verbatim from the remote HTML's anchor and flow
-// into the document id and canonical source URL, so only a narrow,
-// known-good format (digits, optionally followed by letters/digits/dots/
-// hyphens, e.g. '2.01', '2.1', '1.04D', '1.09-1') is accepted; anything else
-// is rejected rather than propagated unchecked.
-const SECTION_NUMBER = /^[0-9]+[A-Za-z0-9.-]*$/
+// into the document id and canonical source URL, so only a bounded, known-good
+// charset is accepted: an alphanumeric lead followed by letters/digits/dots/
+// hyphens/parentheses. This spans every real TLC form — plain '2.01', '1.04D',
+// '1.09-1', letter-prefixed appendix/preamble numbers 'AP.1'/'PR.1', and
+// revised-civil-statutes articles '6243e.2(1)'/'4413(47e-1)' — while still
+// rejecting path/quote/space characters that could poison an id or URL. Only
+// confirmed sections are checked (see finalize); structural bookmark anchors
+// are dropped earlier and never reach this guard.
+const SECTION_NUMBER = /^[A-Za-z0-9][A-Za-z0-9.()-]*$/
 
 function normalize(text: string): string {
   // \s in JS also matches U+00A0, collapsing TLC non-breaking spaces.
@@ -55,12 +59,17 @@ function isStructuralHeader(p: HTMLElement): boolean {
   return classOf(p).includes('center') && /font-weight:\s*bold/.test(styleOf(p))
 }
 
-// A section anchor is a paragraph holding only <a name="..."> markers and no
-// visible text; the first name is the section number.
+// An anchor paragraph holds only <a name="..."> markers and no visible text;
+// the first name is the anchor value (trimmed — a few real anchors carry a
+// stray leading space). This value is only a *candidate* section number: it may
+// instead be a structural bookmark (a subchapter letter, a numeric article
+// marker) that the caller discriminates by what follows the anchor.
 function sectionAnchorNumber(p: HTMLElement): string | null {
   if (normalize(p.text) !== '') return null
   const named = p.querySelectorAll('a').filter((a) => a.getAttribute('name'))
-  return named.length > 0 ? (named[0].getAttribute('name') ?? null) : null
+  if (named.length === 0) return null
+  const name = (named[0].getAttribute('name') ?? '').trim()
+  return name === '' ? null : name
 }
 
 function applyHeader(structure: StatuteStructure, headerText: string): void {
@@ -91,7 +100,24 @@ interface OpenSection {
   phase: 'awaitingHead' | 'body' | 'history'
 }
 
+// A just-opened section that has accumulated nothing yet. Such a section is a
+// structural bookmark anchor (immediately followed by a subchapter/article
+// header), not a real section, so it is discarded rather than emitted.
+function isEmptyProvisional(open: OpenSection): boolean {
+  return (
+    open.phase === 'awaitingHead' &&
+    open.catchline === '' &&
+    open.bodyParts.length === 0 &&
+    open.historyParts.length === 0
+  )
+}
+
 function finalize(open: OpenSection): ParsedSection {
+  if (!SECTION_NUMBER.test(open.sectionNumber)) {
+    throw new Error(
+      `Unexpected section anchor format in ${open.structure.code}: ${JSON.stringify(open.sectionNumber)}`,
+    )
+  }
   const text = normalize(open.bodyParts.join(' '))
   const history = normalize(open.historyParts.join(' '))
   const repealed = /\brepealed\b/i.test(open.catchline) || /^Repealed\b/.test(history)
@@ -125,18 +151,20 @@ export function parseChapterHtml(html: string, ctx: ChapterContext): ParsedSecti
 
   for (const p of paragraphs) {
     if (isStructuralHeader(p)) {
+      // The immediately-preceding anchor was a structural bookmark (subchapter
+      // letter or numeric article marker), not a section; drop it so it is not
+      // emitted as an empty section.
+      if (open && isEmptyProvisional(open)) open = null
       applyHeader(structure, normalize(p.text))
       continue
     }
 
     const anchorNumber = sectionAnchorNumber(p)
     if (anchorNumber) {
-      if (!SECTION_NUMBER.test(anchorNumber)) {
-        throw new Error(
-          `Unexpected section anchor format in ${ctx.code}: ${JSON.stringify(anchorNumber)}`,
-        )
+      if (open) {
+        if (isEmptyProvisional(open)) open = null
+        else sections.push(finalize(open))
       }
-      if (open) sections.push(finalize(open))
       open = {
         sectionNumber: anchorNumber,
         structure: { ...structure },
@@ -177,6 +205,6 @@ export function parseChapterHtml(html: string, ctx: ChapterContext): ParsedSecti
     open.bodyParts.push(pText)
   }
 
-  if (open) sections.push(finalize(open))
+  if (open && !isEmptyProvisional(open)) sections.push(finalize(open))
   return sections
 }

@@ -233,3 +233,104 @@ describe('parseChapterHtml (malformed section anchor rejection)', () => {
     expect(() => parseChapterHtml(html, { code: 'EX' })).toThrow(/section anchor/i)
   })
 })
+
+// TLC HTML uses <a name="..."> anchors for BOTH real sections AND structural
+// bookmarks (subchapter letters like "A"/"B", numeric article markers like "1").
+// A bookmark anchor is immediately followed by a centred-bold structural header;
+// a real section anchor is followed by a "Sec./Art. N." head or by body text.
+// Treating every anchor as a section (the old behaviour) both crashed on the
+// non-numeric bookmark names and minted bogus empty sections — so ingestion must
+// discriminate by what follows the anchor.
+describe('parseChapterHtml (structural bookmark anchors are not sections)', () => {
+  it('drops a subchapter-letter bookmark anchor immediately followed by a SUBCHAPTER header', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">EXAMPLE CODE</p>
+      <p class="center" style="font-weight:bold;">CHAPTER 1. EXAMPLE</p>
+      <p class="left"><a name="A"></a></p>
+      <p class="center" style="font-weight:bold;">SUBCHAPTER A. GENERAL PROVISIONS</p>
+      <p class="left"><a name="1.01"></a></p>
+      <p class="left"><a>Sec. 1.01.  DEFINITIONS.</a>  Body text.</p>
+      <p class="left">Acts 1999, 76th Leg., ch. 1, Sec. 1, eff. Sept. 1, 1999.</p>
+    `)
+
+    const sections = parseChapterHtml(html, { code: 'EX' })
+
+    expect(sections.map((s) => s.sectionNumber)).toEqual(['1.01'])
+    // The dropped bookmark's SUBCHAPTER header still lands on the real section.
+    expect(sections[0].structure.subchapter).toBe('SUBCHAPTER A. GENERAL PROVISIONS')
+  })
+
+  it('drops a numeric ARTICLE bookmark anchor (Constitution-style) followed by an ARTICLE header', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">THE TEXAS CONSTITUTION</p>
+      <p class="left"><a name="3"></a></p>
+      <p class="center" style="font-weight:bold;">ARTICLE 3. LEGISLATIVE DEPARTMENT</p>
+      <p class="left"><a name="3.1"></a></p>
+      <p class="left"><a>Sec. 1.  SENATE AND HOUSE OF REPRESENTATIVES.</a>  Body text.</p>
+      <p class="left">(Feb. 15, 1876.)</p>
+    `)
+
+    const sections = parseChapterHtml(html, { code: 'CN' })
+
+    expect(sections.map((s) => s.sectionNumber)).toEqual(['3.1'])
+    expect(sections[0].structure.chapter).toBe('ARTICLE 3. LEGISLATIVE DEPARTMENT')
+  })
+
+  it('does not drop a real section that has body text but no "Sec." head (appendix/preamble)', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">THE TEXAS CONSTITUTION</p>
+      <p class="center" style="font-weight:bold;">APPENDIX</p>
+      <p class="left"><a name="AP.1"></a></p>
+      <p class="left">A temporary provision may be included in a joint resolution.</p>
+      <p class="left"><a name="AP.2"></a></p>
+      <p class="left">2. H.J.R. No. 58, Section 3, 76th Legislature.</p>
+    `)
+
+    const sections = parseChapterHtml(html, { code: 'CN' })
+
+    expect(sections.map((s) => s.sectionNumber)).toEqual(['AP.1', 'AP.2'])
+    expect(sections[0].text).toContain('A temporary provision')
+  })
+})
+
+describe('parseChapterHtml (broadened real section-number formats)', () => {
+  it('accepts a letter-prefixed section number (preamble)', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">THE TEXAS CONSTITUTION</p>
+      <p class="left"><a name="PR.1"></a></p>
+      <p class="left">Humbly invoking the blessings of Almighty God.</p>
+    `)
+
+    const [section] = parseChapterHtml(html, { code: 'CN' })
+
+    expect(section.sectionNumber).toBe('PR.1')
+  })
+
+  it('trims stray whitespace around an anchor name', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">EXAMPLE CODE</p>
+      <p class="center" style="font-weight:bold;">CHAPTER 38. EXAMPLE</p>
+      <p class="left"><a name=" 38.435"></a></p>
+      <p class="left"><a>Sec. 38.435.  DUTY.</a>  Body text.</p>
+      <p class="left">Acts 1999, 76th Leg., ch. 1, Sec. 1, eff. Sept. 1, 1999.</p>
+    `)
+
+    const [section] = parseChapterHtml(html, { code: 'EX' })
+
+    expect(section.sectionNumber).toBe('38.435')
+  })
+
+  it('accepts a revised-civil-statutes article number with letters and parentheses', () => {
+    const html = syntheticChapter(`
+      <p class="center" style="font-weight:bold;">INSURANCE CODE - NOT CODIFIED</p>
+      <p class="center" style="font-weight:bold;">CHAPTER 1. EXAMPLE</p>
+      <p class="left"><a name="6243e.2(1)"></a></p>
+      <p class="left"><a>Art. 6243e.2(1).  FIREFIGHTERS.</a>  Body text.</p>
+      <p class="left">Acts 1997, 75th Leg., ch. 1, eff. Sept. 1, 1997.</p>
+    `)
+
+    const [section] = parseChapterHtml(html, { code: 'I3' })
+
+    expect(section.sectionNumber).toBe('6243e.2(1)')
+  })
+})

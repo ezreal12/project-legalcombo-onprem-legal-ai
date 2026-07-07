@@ -5,10 +5,13 @@ import { parseChapterHtml } from './parse'
 import { toStatuteDocument } from './toDocument'
 
 // Per-code parse coverage, used both as the pipeline result summary and as the
-// "육안 확인" evidence table in the live coverage test.
+// "육안 확인" evidence table in the live coverage test. `error` is set only when a
+// code failed to download or parse; such a code contributes zero documents but
+// does not abort the other codes' ingestion.
 export interface CoverageReport {
   code: string
   sectionCount: number
+  error?: string
 }
 
 export interface IngestionResult {
@@ -56,23 +59,47 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
   const retrievedAt = options.retrievedAt ?? new Date().toISOString()
   const entries = await fetchManifest(http)
 
-  const documents: StatuteSection[] = []
-  const coverage: CoverageReport[] = new Array(entries.length)
+  const perCode: { documents: StatuteSection[]; coverage: CoverageReport }[] = new Array(
+    entries.length,
+  )
 
   await forEachWithConcurrency(entries, DOWNLOAD_CONCURRENCY, async (entry, index) => {
-    const downloadUrl = buildZipUrl(entry)
-    const chapters = await downloadCodeZip(entry, http)
+    // Each code is downloaded and parsed in isolation: a failure in one code
+    // (a bad zip, or an HTML shape the parser rejects) is recorded against that
+    // code and contributes no documents, but must not abort the other 30.
+    try {
+      const downloadUrl = buildZipUrl(entry)
+      const chapters = await downloadCodeZip(entry, http)
 
-    let sectionCount = 0
-    for (const html of Object.values(chapters)) {
-      for (const parsed of parseChapterHtml(html, { code: entry.code })) {
-        documents.push(toStatuteDocument(parsed, { downloadUrl, retrievedAt }))
-        sectionCount++
+      const codeDocuments: StatuteSection[] = []
+      for (const html of Object.values(chapters)) {
+        for (const parsed of parseChapterHtml(html, { code: entry.code })) {
+          codeDocuments.push(toStatuteDocument(parsed, { downloadUrl, retrievedAt }))
+        }
+      }
+
+      perCode[index] = {
+        documents: codeDocuments,
+        coverage: { code: entry.code, sectionCount: codeDocuments.length },
+      }
+    } catch (err) {
+      perCode[index] = {
+        documents: [],
+        coverage: {
+          code: entry.code,
+          sectionCount: 0,
+          error: err instanceof Error ? err.message : String(err),
+        },
       }
     }
-
-    coverage[index] = { code: entry.code, sectionCount }
   })
+
+  const documents: StatuteSection[] = []
+  const coverage: CoverageReport[] = []
+  for (const result of perCode) {
+    documents.push(...result.documents)
+    coverage.push(result.coverage)
+  }
 
   return { documents, coverage }
 }

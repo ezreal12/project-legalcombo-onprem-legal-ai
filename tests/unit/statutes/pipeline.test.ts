@@ -72,4 +72,46 @@ describe('runIngestion', () => {
     )
     expect(coverage.map((c) => c.code)).toEqual(expectedOrder)
   })
+
+  it('isolates a single failing code instead of aborting the whole run', async () => {
+    const badCode = (rawManifest as { StatuteCode: Array<{ code: string; Html: string }> })
+      .StatuteCode[0]
+    // Anchor with a path-traversal payload that survives the bookmark
+    // discriminator (it is followed by a real "Sec." head) and so trips the
+    // section-number guard at finalize — i.e. a genuine per-code parse failure.
+    const malformedHtml = `<html><body><pre>
+      <p class="center" style="font-weight:bold;">EXAMPLE CODE</p>
+      <p class="center" style="font-weight:bold;">CHAPTER 1. EXAMPLE</p>
+      <p class="left"><a name="1.01/../etc"></a></p>
+      <p class="left"><a>Sec. 1.01.  DEFINITIONS.</a>  Body text.</p>
+    </pre></body></html>`
+    const badZip = zipSync({ 'bad.1.htm': strToU8(malformedHtml) })
+    const partialHttp: HttpFetch = async (url) => {
+      if (url.endsWith('.json')) return http(url)
+      if (url.endsWith(badCode.Html)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+          arrayBuffer: async () =>
+            badZip.buffer.slice(badZip.byteOffset, badZip.byteOffset + badZip.byteLength),
+        }
+      }
+      return http(url)
+    }
+
+    const { coverage, documents } = await runIngestion(partialHttp, {
+      retrievedAt: '2026-07-07T00:00:00.000Z',
+    })
+
+    expect(coverage).toHaveLength(31)
+    const bad = coverage.find((c) => c.code === badCode.code)
+    expect(bad?.sectionCount).toBe(0)
+    expect(bad?.error).toMatch(/section anchor/i)
+    // The other 30 codes parse normally, unaffected by the one failure.
+    const others = coverage.filter((c) => c.code !== badCode.code)
+    expect(others.every((c) => c.sectionCount >= 1)).toBe(true)
+    // No partial/corrupt documents from the failed code leak into the output.
+    expect(documents.some((d) => d.structure.code === badCode.code)).toBe(false)
+  })
 })
