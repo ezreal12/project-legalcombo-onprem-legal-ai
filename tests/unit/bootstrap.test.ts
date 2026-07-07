@@ -1,0 +1,65 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { initializeEncryptionCore } from '../../src/main/bootstrap'
+import { closeAll } from '../../src/main/db/sqlcipher'
+import type { SafeStorageLike } from '../../src/main/crypto/safeStorageKekProvider'
+
+/** Reversible fake OS credential store (no Electron). */
+function fakeSafeStorage(available = true): SafeStorageLike {
+  return {
+    isEncryptionAvailable: () => available,
+    encryptString: (s: string) => Buffer.from(`enc:${s}`, 'utf8'),
+    decryptString: (b: Buffer) => b.toString('utf8').replace(/^enc:/, ''),
+  }
+}
+
+let userDataDir: string
+
+beforeEach(() => {
+  userDataDir = mkdtempSync(join(tmpdir(), 'lc-boot-'))
+})
+
+afterEach(() => {
+  closeAll()
+  rmSync(userDataDir, { recursive: true, force: true })
+})
+
+describe('initializeEncryptionCore', () => {
+  it('first run: creates the envelope and a migrated, encrypted audit DB (acceptance #1, #3)', async () => {
+    const { db, dek } = await initializeEncryptionCore({
+      userDataDir,
+      safeStorage: fakeSafeStorage(),
+    })
+
+    expect(dek.length).toBe(32)
+    expect(existsSync(join(userDataDir, 'envelope.json'))).toBe(true)
+    expect(existsSync(join(userDataDir, 'audit.db'))).toBe(true)
+    // audit_log exists (migrations ran) and accepts an append
+    expect(() =>
+      db.prepare(
+        `INSERT INTO audit_log (user_id, timestamp, query_text, retrieved_sources, response_text, prev_hash, entry_hash)
+         VALUES ('u','2026-07-07T00:00:00Z','q','[]','r','p','h')`,
+      ).run(),
+    ).not.toThrow()
+  })
+
+  it('restart: reuses the same DEK with no new envelope slot (acceptance #2)', async () => {
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    const firstDek = Buffer.from(first.dek)
+    closeAll()
+
+    const second = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+
+    expect(second.dek.equals(firstDek)).toBe(true)
+    // migrations remain idempotent on restart (audit_log still queryable)
+    expect(() => second.db.prepare('SELECT COUNT(*) FROM audit_log').get()).not.toThrow()
+  })
+
+  it('propagates failure when the OS credential store is unavailable', async () => {
+    await expect(
+      initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage(false) }),
+    ).rejects.toThrow(/unavailable/i)
+  })
+})

@@ -6,6 +6,11 @@ directories:
 files:
   - out/**
   - package.json
+# Rebuild native addons (better-sqlite3-multiple-ciphers) against the Electron
+# ABI at package time; the .node binary must be unpacked from the asar to load.
+npmRebuild: true
+asarUnpack:
+  - '**/*.node'
 win:
   target:
     - target: nsis

@@ -16,14 +16,19 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test:unit": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "test": "npm run test:unit && npm run test:e2e"
+    "test": "npm run test:unit && npm run test:e2e",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3-multiple-ciphers",
+    "rebuild:node": "npm rebuild better-sqlite3-multiple-ciphers"
   },
   "dependencies": {
+    "better-sqlite3-multiple-ciphers": "11.8.1",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@electron/rebuild": "3.7.1",
     "@playwright/test": "1.49.1",
+    "@types/better-sqlite3": "7.6.11",
     "@types/node": "22.10.2",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
