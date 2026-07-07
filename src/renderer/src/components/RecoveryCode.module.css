@@ -1,0 +1,123 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.72);
+  z-index: 1000;
+}
+
+.dialog {
+  max-width: 34rem;
+  width: 100%;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 12px;
+  border-top: 6px solid #0f766e;
+  padding: 1.75rem 1.75rem 1.5rem;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+}
+
+.title {
+  margin: 0 0 0.75rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.body {
+  margin: 0 0 1.25rem;
+  line-height: 1.55;
+  font-size: 1rem;
+}
+
+/* The code itself: monospaced, high-contrast, spaced for easy transcription. */
+.code {
+  display: block;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 10px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #0f172a;
+  font-family: 'Cascadia Code', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  word-break: break-word;
+  user-select: all;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.input {
+  appearance: none;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+}
+
+.input:focus-visible {
+  outline: 3px solid #0f766e;
+  outline-offset: 1px;
+}
+
+.input[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+
+.error {
+  margin: 0;
+  min-height: 1.25rem;
+  color: #b91c1c;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+
+.primary {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.7rem 1.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.primary:hover {
+  background: #115e59;
+}
+
+.primary:disabled {
+  background: #5eead4;
+  cursor: default;
+}
+
+.primary:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}

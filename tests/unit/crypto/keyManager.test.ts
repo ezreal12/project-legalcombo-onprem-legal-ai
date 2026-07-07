@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KeyManager } from '../../../src/main/crypto/keyManager'
 import { EnvelopeMetadataStore } from '../../../src/main/crypto/metadataStore'
+import { RecoveryCodeKekProvider } from '../../../src/main/crypto/recoveryCodeKekProvider'
+import { generateRecoveryCode } from '../../../src/main/crypto/recoveryCode'
 import type { KekProvider } from '../../../src/main/crypto/kekProvider'
 
 /** Reversible in-memory KEK stand-in: XOR-wrap so wrap/unwrap are exercised. */
@@ -83,5 +85,84 @@ describe('KeyManager.ensureDek', () => {
     const km2 = new KeyManager(store, truncatingKek)
 
     await expect(km2.ensureDek()).rejects.toThrow(/length/i)
+  })
+})
+
+/** Remove a slot from the persisted envelope.json, simulating on-disk slot loss. */
+function deleteSlotOnDisk(baseDir: string, slotId: string): void {
+  const path = join(baseDir, 'envelope.json')
+  const env = JSON.parse(readFileSync(path, 'utf8')) as { slots: Array<{ slotId: string }> }
+  env.slots = env.slots.filter((s) => s.slotId !== slotId)
+  writeFileSync(path, JSON.stringify(env, null, 2))
+}
+
+describe('KeyManager recovery slot (slot ②)', () => {
+  it('issueRecoverySlot wraps the live DEK and persists a recovery-code slot beside the OS slot', async () => {
+    const km = new KeyManager(store, kek)
+    const dek = await km.ensureDek()
+
+    const code = generateRecoveryCode()
+    await km.issueRecoverySlot(dek, new RecoveryCodeKekProvider(code))
+
+    const env = store.load()
+    expect(env.slots).toHaveLength(2)
+    expect(env.slots.map((s) => s.slotId).sort()).toEqual(['os-credential-store', 'recovery-code'])
+    expect(env.slots.find((s) => s.slotId === 'recovery-code')?.algorithm).toBe(
+      'scrypt-aes-256-gcm',
+    )
+  })
+
+  it('recoverDek unwraps the identical DEK from the recovery code', async () => {
+    const km = new KeyManager(store, kek)
+    const dek = await km.ensureDek()
+    const code = generateRecoveryCode()
+    await km.issueRecoverySlot(dek, new RecoveryCodeKekProvider(code))
+
+    const recovered = await km.recoverDek(new RecoveryCodeKekProvider(code))
+
+    expect(recovered.equals(dek)).toBe(true)
+  })
+
+  // Acceptance #2: OS credential store slot deleted, DEK recoverable via code alone.
+  it('recovers the DEK using ONLY the recovery code after the OS-credential slot is erased on disk', async () => {
+    const km = new KeyManager(store, kek)
+    const dek = await km.ensureDek()
+    const code = generateRecoveryCode()
+    await km.issueRecoverySlot(dek, new RecoveryCodeKekProvider(code))
+
+    // Simulate loss of the OS credential store: wipe slot ① from the envelope.
+    deleteSlotOnDisk(baseDir, 'os-credential-store')
+    expect(store.load().slots.map((s) => s.slotId)).toEqual(['recovery-code'])
+
+    const recovered = await km.recoverDek(new RecoveryCodeKekProvider(code))
+
+    expect(recovered.equals(dek)).toBe(true)
+  })
+
+  it('rejects recovery with a wrong code via a clear error', async () => {
+    const km = new KeyManager(store, kek)
+    const dek = await km.ensureDek()
+    await km.issueRecoverySlot(dek, new RecoveryCodeKekProvider(generateRecoveryCode()))
+
+    await expect(
+      km.recoverDek(new RecoveryCodeKekProvider(generateRecoveryCode())),
+    ).rejects.toThrow(/recovery code|incorrect/i)
+  })
+
+  it('recoverDek throws when no recovery slot has been issued', async () => {
+    const km = new KeyManager(store, kek)
+    await km.ensureDek()
+
+    await expect(
+      km.recoverDek(new RecoveryCodeKekProvider(generateRecoveryCode())),
+    ).rejects.toThrow(/recovery-code/i)
+  })
+
+  it('issueRecoverySlot throws when the envelope has not been initialized', async () => {
+    const km = new KeyManager(store, kek)
+
+    await expect(
+      km.issueRecoverySlot(Buffer.alloc(32), new RecoveryCodeKekProvider(generateRecoveryCode())),
+    ).rejects.toThrow(/not initialized|envelope/i)
   })
 })

@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createMainWindowOptions } from '../shared/windowConfig'
 import { resolveRendererTarget } from '../shared/rendererTarget'
 import { registerDisclaimerIpc } from './ipc/disclaimerIpc'
+import { registerRecoveryIpc } from './ipc/recoveryIpc'
 import { bootstrap, type EncryptionCore } from './bootstrap'
 
 /** Held only so the DEK can be scrubbed from memory on shutdown. */
@@ -46,6 +47,15 @@ app.whenReady().then(async () => {
   }
 
   registerDisclaimerIpc()
+  // Recovery-code flow (DR-004 KEK slot ②). `getDek` reads the live DEK held in
+  // the encryption core so the code can wrap it at issuance time.
+  registerRecoveryIpc(ipcMain, {
+    userDataDir: app.getPath('userData'),
+    getDek: () => {
+      if (!encryptionCore) throw new Error('encryption core is not initialized')
+      return encryptionCore.dek
+    },
+  })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

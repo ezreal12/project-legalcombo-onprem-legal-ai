@@ -67,6 +67,22 @@ export function addSlot(env: Envelope, input: SlotInput): Envelope {
   return { ...env, slots: [...env.slots, toSlot(input)] }
 }
 
+/**
+ * Return a new envelope with `input`'s slot upserted: overwritten in place if a
+ * slot with that id already exists, otherwise appended. Immutable — the input is
+ * not mutated. Used to (re-)issue the recovery-code slot idempotently, so a
+ * retried or rotated issuance never throws on an already-present slot.
+ */
+export function replaceSlot(env: Envelope, input: SlotInput): Envelope {
+  if (!findSlot(env, input.slotId)) {
+    return addSlot(env, input)
+  }
+  return {
+    ...env,
+    slots: env.slots.map((s) => (s.slotId === input.slotId ? toSlot(input) : s)),
+  }
+}
+
 /** Find a slot by id, or undefined if the envelope has no such slot. */
 export function findSlot(env: Envelope, slotId: KekSlotId): EnvelopeSlot | undefined {
   return env.slots.find((s) => s.slotId === slotId)
