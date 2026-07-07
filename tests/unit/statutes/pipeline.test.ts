@@ -38,9 +38,10 @@ describe('runIngestion', () => {
   it('emits common-format documents stamped with the injected retrieval time', async () => {
     const { documents } = await runIngestion(http, { retrievedAt: '2026-07-07T00:00:00.000Z' })
 
-    const pe201 = documents.find((d) => d.id === 'TX-PE-2.01')
+    const pe201 = documents.find((d) => d.id === 'statute-PE-2.01')
     expect(pe201).toBeDefined()
     expect(pe201?.catchline).toBe('PROOF BEYOND A REASONABLE DOUBT')
+    expect(pe201?.corpusType).toBe('statute')
     expect(pe201?.provenance.retrievedAt).toBe('2026-07-07T00:00:00.000Z')
     expect(pe201?.provenance.downloadUrl).toBe('https://tcss.legis.texas.gov/resources/Zips/PE.htm.zip')
   })

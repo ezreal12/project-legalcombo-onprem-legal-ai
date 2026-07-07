@@ -2,7 +2,7 @@
 // metadata and citations. One document per Opinion (lead/concurrence/dissent
 // are distinct citable texts); cluster metadata is copied onto each.
 
-import type { Citation, IngestedDocument } from '../../../shared/ingestion/document'
+import type { Citation, IngestedCaselawDocument } from '../../../shared/ingestion/document'
 import { buildProvenance } from '../common/provenance'
 import { versionTag } from '../common/versioning'
 import type { ClusterMeta } from './courtFilter'
@@ -17,7 +17,7 @@ export interface TransformParams {
   retrievedAt: Date
 }
 
-export function transformOpinion(params: TransformParams): IngestedDocument {
+export function transformOpinion(params: TransformParams): IngestedCaselawDocument {
   const { opinionRow, cluster, citations, snapshotDate, sourceFiles, retrievedAt } = params
   const { text, sourceField } = selectOpinionText(opinionRow)
   const extractedByOcr = parseCsvBoolean(opinionRow.extracted_by_ocr)

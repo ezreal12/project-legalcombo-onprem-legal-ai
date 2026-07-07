@@ -44,7 +44,7 @@ export async function sampleDocuments(
 function toPreview(doc: IngestedDocument): DocumentPreview {
   return {
     id: doc.id,
-    court: doc.court,
+    court: doc.corpusType === 'caselaw' ? doc.court : '',
     title: doc.title,
     date: doc.date,
     textPreview: doc.fullText.slice(0, PREVIEW_CHARS),

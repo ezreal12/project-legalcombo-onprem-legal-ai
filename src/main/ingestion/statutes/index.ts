@@ -9,11 +9,12 @@ export { parseChapterHtml } from './parse'
 export type { ParsedSection, ChapterContext } from './parse'
 export { toStatuteDocument } from './toDocument'
 export type { ProvenanceContext } from './toDocument'
+export { buildStatuteProvenance, statuteVersionTag } from './provenance'
 export { parseEffectiveDate } from './effectiveDate'
 export { EXPECTED_TLC_CODES } from './codes'
 export type { TlcCode } from './codes'
 export type {
-  StatuteSection,
+  IngestedStatuteDocument,
   StatuteStructure,
-  SourceProvenance,
-} from '../../../shared/corpus/documentFormat'
+  StatuteProvenance,
+} from '../../../shared/ingestion/document'

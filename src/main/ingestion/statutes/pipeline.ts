@@ -1,4 +1,4 @@
-import type { StatuteSection } from '../../../shared/corpus/documentFormat'
+import type { IngestedStatuteDocument } from '../../../shared/ingestion/document'
 import { fetchManifest, downloadCodeZip, type HttpFetch } from './download'
 import { buildZipUrl } from './manifest'
 import { parseChapterHtml } from './parse'
@@ -15,7 +15,7 @@ export interface CoverageReport {
 }
 
 export interface IngestionResult {
-  documents: StatuteSection[]
+  documents: IngestedStatuteDocument[]
   coverage: CoverageReport[]
 }
 
@@ -59,7 +59,7 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
   const retrievedAt = options.retrievedAt ?? new Date().toISOString()
   const entries = await fetchManifest(http)
 
-  const perCode: { documents: StatuteSection[]; coverage: CoverageReport }[] = new Array(
+  const perCode: { documents: IngestedStatuteDocument[]; coverage: CoverageReport }[] = new Array(
     entries.length,
   )
 
@@ -71,7 +71,7 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
       const downloadUrl = buildZipUrl(entry)
       const chapters = await downloadCodeZip(entry, http)
 
-      const codeDocuments: StatuteSection[] = []
+      const codeDocuments: IngestedStatuteDocument[] = []
       for (const html of Object.values(chapters)) {
         for (const parsed of parseChapterHtml(html, { code: entry.code })) {
           codeDocuments.push(toStatuteDocument(parsed, { downloadUrl, retrievedAt }))
@@ -94,7 +94,7 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
     }
   })
 
-  const documents: StatuteSection[] = []
+  const documents: IngestedStatuteDocument[] = []
   const coverage: CoverageReport[] = []
   for (const result of perCode) {
     documents.push(...result.documents)

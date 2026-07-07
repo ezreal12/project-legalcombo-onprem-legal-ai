@@ -1,16 +1,15 @@
-import type { StatuteSection } from '../../../shared/corpus/documentFormat'
+import type { IngestedStatuteDocument } from '../../../shared/ingestion/document'
+import { buildStatuteProvenance, statuteVersionTag } from './provenance'
 import type { ParsedSection } from './parse'
 
-const SOURCE_NAME = 'Texas Legislative Council (TLC)'
-const DEFAULT_LICENSE =
-  'Public statute text from statutes.capitol.texas.gov; TLC redistribution confirmation pending pre-launch (DR-006)'
+const JURISDICTION = 'us-tx'
 
 export interface ProvenanceContext {
   // Absolute tcss zip URL the chapter was downloaded from (see buildZipUrl).
   downloadUrl: string
   // ISO-8601 retrieval timestamp; injected so documents are deterministic in tests.
   retrievedAt: string
-  sourceName?: string
+  source?: string
   license?: string
 }
 
@@ -25,27 +24,34 @@ function canonicalSourceUrl(code: string, sectionNumber: string): string {
   return `https://statutes.capitol.texas.gov/Docs/${code}/htm/${code}.${chapter}.htm#${sectionNumber}`
 }
 
-// Wraps a parsed section in the common document format, attaching the source and
-// retrieval-time provenance metadata required for traceable citations.
-export function toStatuteDocument(parsed: ParsedSection, ctx: ProvenanceContext): StatuteSection {
+// Converts a parsed section into the shared IngestedDocument contract as the
+// statute-corpus variant, attaching source/retrieval provenance so citations
+// stay traceable to an authoritative source.
+export function toStatuteDocument(
+  parsed: ParsedSection,
+  ctx: ProvenanceContext,
+): IngestedStatuteDocument {
   const code = parsed.structure.code
   return {
-    docType: 'statute',
-    id: `TX-${code}-${parsed.sectionNumber}`,
-    jurisdiction: 'TX',
+    id: `statute-${code}-${parsed.sectionNumber}`,
+    corpusType: 'statute',
+    jurisdiction: JURISDICTION,
+    date: parsed.effectiveDate,
+    title: parsed.catchline,
+    fullText: parsed.text,
+    citations: [],
+    versionTag: statuteVersionTag(ctx.retrievedAt),
     sectionNumber: parsed.sectionNumber,
     catchline: parsed.catchline,
-    text: parsed.text,
     structure: parsed.structure,
-    effectiveDate: parsed.effectiveDate,
-    history: parsed.history,
     repealed: parsed.repealed,
-    provenance: {
-      sourceName: ctx.sourceName ?? SOURCE_NAME,
+    history: parsed.history,
+    provenance: buildStatuteProvenance({
       sourceUrl: canonicalSourceUrl(code, parsed.sectionNumber),
       downloadUrl: ctx.downloadUrl,
       retrievedAt: ctx.retrievedAt,
-      license: ctx.license ?? DEFAULT_LICENSE,
-    },
+      source: ctx.source,
+      license: ctx.license,
+    }),
   }
 }

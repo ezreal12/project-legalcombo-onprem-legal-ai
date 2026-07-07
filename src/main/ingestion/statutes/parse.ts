@@ -1,5 +1,5 @@
 import { parse, type HTMLElement } from 'node-html-parser'
-import type { StatuteStructure } from '../../../shared/corpus/documentFormat'
+import type { StatuteStructure } from '../../../shared/ingestion/document'
 import { parseEffectiveDate } from './effectiveDate'
 
 // A statute section as extracted from a single chapter HTML file, before the
