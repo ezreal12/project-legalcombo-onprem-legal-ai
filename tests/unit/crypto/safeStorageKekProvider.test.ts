@@ -34,25 +34,21 @@ describe('SafeStorageKekProvider', () => {
     expect(unwrapped.equals(dek)).toBe(true)
   })
 
-  it('prefers the async safeStorage API when the Electron build provides it', async () => {
-    const encryptStringAsync = vi.fn(async (s: string) => Buffer.from(`aenc:${s}`, 'utf8'))
-    const decryptStringAsync = vi.fn(async (b: Buffer) => b.toString('utf8').replace(/^aenc:/, ''))
-    const encryptString = vi.fn(() => Buffer.from('SHOULD-NOT-BE-CALLED'))
-    const asyncFake: SafeStorageLike = {
+  it('calls the synchronous safeStorage API directly (no async variant on the pinned Electron)', async () => {
+    const encryptString = vi.fn((s: string) => Buffer.from(`enc:${s}`, 'utf8'))
+    const decryptString = vi.fn((b: Buffer) => b.toString('utf8').replace(/^enc:/, ''))
+    const fake: SafeStorageLike = {
       isEncryptionAvailable: () => true,
       encryptString,
-      decryptString: () => '',
-      encryptStringAsync,
-      decryptStringAsync,
+      decryptString,
     }
-    const provider = new SafeStorageKekProvider(asyncFake)
+    const provider = new SafeStorageKekProvider(fake)
     const dek = Buffer.from('deadbeefdeadbeefdeadbeefdeadbeef')
 
     const unwrapped = await provider.unwrap(await provider.wrap(dek))
 
-    expect(encryptStringAsync).toHaveBeenCalledTimes(1)
-    expect(decryptStringAsync).toHaveBeenCalledTimes(1)
-    expect(encryptString).not.toHaveBeenCalled()
+    expect(encryptString).toHaveBeenCalledTimes(1)
+    expect(decryptString).toHaveBeenCalledTimes(1)
     expect(unwrapped.equals(dek)).toBe(true)
   })
 })

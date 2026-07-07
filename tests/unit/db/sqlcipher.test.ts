@@ -24,6 +24,12 @@ afterEach(() => {
 })
 
 describe('openEncryptedDatabase', () => {
+  it('rejects a raw key that is not 32 bytes (defensive guard against a truncated/corrupted DEK)', () => {
+    expect(() =>
+      openEncryptedDatabase({ path: dbPath, rawKey: Buffer.alloc(16, 0xab) }),
+    ).toThrow(/32 bytes/i)
+  })
+
   it('round-trips a record through an encrypted store (acceptance #3)', () => {
     const db = openEncryptedDatabase({ path: dbPath, rawKey })
     db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)')

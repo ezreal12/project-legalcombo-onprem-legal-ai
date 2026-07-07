@@ -71,4 +71,17 @@ describe('KeyManager.ensureDek', () => {
     await expect(km.ensureDek()).rejects.toThrow(/unavailable/i)
     expect(store.exists()).toBe(false)
   })
+
+  it('rejects a restart when the unwrapped DEK length does not match the envelope (corruption/tamper guard)', async () => {
+    await new KeyManager(store, kek).ensureDek()
+
+    const truncatingKek: ReturnType<typeof makeFakeKek> = {
+      ...makeFakeKek(),
+      isAvailable: vi.fn().mockResolvedValue(true),
+      unwrap: vi.fn(async () => Buffer.alloc(16)), // wrong length: envelope expects 32
+    }
+    const km2 = new KeyManager(store, truncatingKek)
+
+    await expect(km2.ensureDek()).rejects.toThrow(/length/i)
+  })
 })

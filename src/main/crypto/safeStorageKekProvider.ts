@@ -3,12 +3,6 @@ import type { KekProvider } from './kekProvider'
 /**
  * The subset of Electron's `safeStorage` this provider depends on.
  *
- * Electron 33 exposes only the **synchronous** `encryptString`/`decryptString`.
- * The **async** `encryptStringAsync`/`decryptStringAsync` (which TASK-002 asks
- * for, to avoid blocking the main thread) were added in a later Electron. This
- * interface marks the async pair optional so we can prefer them once the app
- * upgrades Electron, while still functioning on the pinned version today.
- *
  * Injected rather than imported so the provider is unit-testable without an
  * Electron runtime (Electron only loads in the real main process).
  */
@@ -16,8 +10,6 @@ export interface SafeStorageLike {
   isEncryptionAvailable(): boolean
   encryptString(plainText: string): Buffer
   decryptString(encrypted: Buffer): string
-  encryptStringAsync?(plainText: string): Promise<Buffer>
-  decryptStringAsync?(encrypted: Buffer): Promise<string>
 }
 
 /**
@@ -25,6 +17,10 @@ export interface SafeStorageLike {
  * Electron `safeStorage`. The DEK buffer is base64-encoded to a string (the
  * only shape `safeStorage` accepts), encrypted by the OS key, and the reverse
  * on unwrap. This is the only crypto file that touches Electron.
+ *
+ * Uses the synchronous `encryptString`/`decryptString` directly: the pinned
+ * Electron 33.3.1 does not expose an async `encryptStringAsync`/
+ * `decryptStringAsync` variant of this API.
  */
 export class SafeStorageKekProvider implements KekProvider {
   readonly slotId = 'os-credential-store' as const
@@ -37,16 +33,10 @@ export class SafeStorageKekProvider implements KekProvider {
   }
 
   async wrap(dek: Buffer): Promise<Buffer> {
-    const plain = dek.toString('base64')
-    return this.safeStorage.encryptStringAsync
-      ? this.safeStorage.encryptStringAsync(plain)
-      : this.safeStorage.encryptString(plain)
+    return this.safeStorage.encryptString(dek.toString('base64'))
   }
 
   async unwrap(wrapped: Buffer): Promise<Buffer> {
-    const plain = this.safeStorage.decryptStringAsync
-      ? await this.safeStorage.decryptStringAsync(wrapped)
-      : this.safeStorage.decryptString(wrapped)
-    return Buffer.from(plain, 'base64')
+    return Buffer.from(this.safeStorage.decryptString(wrapped), 'base64')
   }
 }

@@ -1,8 +1,11 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
 import { createMainWindowOptions } from '../shared/windowConfig'
 import { resolveRendererTarget } from '../shared/rendererTarget'
-import { bootstrap } from './bootstrap'
+import { bootstrap, type EncryptionCore } from './bootstrap'
+
+/** Held only so the DEK can be scrubbed from memory on shutdown. */
+let encryptionCore: EncryptionCore | undefined
 
 function createWindow(): void {
   const win = new BrowserWindow(
@@ -21,9 +24,25 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  // Bring the DR-004 encryption core online before showing UI. Resilient: a
-  // failure logs and continues (see bootstrap) so the window still opens.
-  await bootstrap()
+  // Bring the DR-004 encryption core online before showing UI. FAILS CLOSED:
+  // bootstrap() propagates any init failure (corrupted envelope, unavailable
+  // KEK, rejected SQLCipher key, migration error) rather than swallowing it —
+  // the app must never open an unencrypted-equivalent window silently.
+  try {
+    encryptionCore = await bootstrap()
+  } catch (error) {
+    console.error(
+      '[main] encryption core initialization failed - refusing to start unencrypted:',
+      error,
+    )
+    dialog.showErrorBox(
+      'LegalCombo cannot start',
+      'The encrypted local data store could not be initialized, so LegalCombo cannot start ' +
+        'safely. Please contact support if this problem persists.',
+    )
+    app.quit()
+    return
+  }
 
   createWindow()
   app.on('activate', () => {
@@ -32,5 +51,8 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  // Scrub the raw DEK from memory now that the encrypted store is done with it.
+  encryptionCore?.dek.fill(0)
+  encryptionCore = undefined
   if (process.platform !== 'darwin') app.quit()
 })

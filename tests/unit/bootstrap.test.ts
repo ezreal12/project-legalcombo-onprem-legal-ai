@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { initializeEncryptionCore } from '../../src/main/bootstrap'
+import { initializeEncryptionCore, bootstrap } from '../../src/main/bootstrap'
 import { closeAll } from '../../src/main/db/sqlcipher'
 import type { SafeStorageLike } from '../../src/main/crypto/safeStorageKekProvider'
 
@@ -14,6 +14,19 @@ function fakeSafeStorage(available = true): SafeStorageLike {
     decryptString: (b: Buffer) => b.toString('utf8').replace(/^enc:/, ''),
   }
 }
+
+// `bootstrap()` dynamically `import('electron')`s — mock that module so the
+// fail-closed error path is exercised without a real Electron runtime.
+const electronMock = vi.hoisted(() => ({
+  app: { getPath: vi.fn((): string => '') },
+  safeStorage: {
+    isEncryptionAvailable: (): boolean => true,
+    encryptString: (s: string) => Buffer.from(`enc:${s}`, 'utf8'),
+    decryptString: (b: Buffer) => b.toString('utf8').replace(/^enc:/, ''),
+  },
+}))
+
+vi.mock('electron', () => electronMock)
 
 let userDataDir: string
 
@@ -61,5 +74,33 @@ describe('initializeEncryptionCore', () => {
     await expect(
       initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage(false) }),
     ).rejects.toThrow(/unavailable/i)
+  })
+})
+
+describe('bootstrap (fail-closed main-process entry point)', () => {
+  let bootDir: string
+
+  beforeEach(() => {
+    bootDir = mkdtempSync(join(tmpdir(), 'lc-bootstrap-'))
+    electronMock.app.getPath = vi.fn(() => bootDir)
+    electronMock.safeStorage = fakeSafeStorage()
+  })
+
+  afterEach(() => {
+    closeAll()
+    rmSync(bootDir, { recursive: true, force: true })
+  })
+
+  it('initializes the encryption core against the injected Electron app/safeStorage', async () => {
+    const core = await bootstrap()
+
+    expect(core.dek.length).toBe(32)
+    expect(existsSync(join(bootDir, 'envelope.json'))).toBe(true)
+  })
+
+  it('propagates (does not swallow) an initialization failure, so the caller must fail closed', async () => {
+    electronMock.safeStorage = fakeSafeStorage(false)
+
+    await expect(bootstrap()).rejects.toThrow(/unavailable/i)
   })
 })

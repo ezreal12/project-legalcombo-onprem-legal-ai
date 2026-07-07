@@ -2,6 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication } from '@
 import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isSafeStorageAvailable } from './support/isSafeStorageAvailable'
 
 const MAIN = join(__dirname, '../../out/main/index.js')
 
@@ -29,14 +30,15 @@ test.afterEach(async () => {
 // The real OS-credential-store path only exists where safeStorage is available.
 // On headless CI / WSL it is not — this test skips with a clear message, and the
 // authoritative verification happens on the Windows target in the M1 spike.
+//
+// The availability check MUST happen before launching the real app: bootstrap()
+// fails closed (TASK-002), so when safeStorage is unavailable the app never
+// opens a window, and `firstWindow()` would hang for the full test timeout.
 test('first run creates the key envelope; relaunch auto-unwraps without a new slot', async () => {
+  test.skip(!isSafeStorageAvailable(), 'OS credential store (safeStorage) unavailable on this host')
+
   app = await launch()
   await app.firstWindow()
-
-  const available = await app.evaluate(async ({ safeStorage }) =>
-    safeStorage.isEncryptionAvailable(),
-  )
-  test.skip(!available, 'OS credential store (safeStorage) unavailable on this host')
 
   const envPath = await envelopePath()
   await expect

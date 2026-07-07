@@ -43,20 +43,18 @@ export async function initializeEncryptionCore(
 /**
  * Main-process entry point. Resolves Electron's `app`/`safeStorage` lazily (so
  * this module can be unit-tested without an Electron runtime) and initializes
- * the encryption core. Resilient by design: a native-ABI mismatch or an
- * unavailable credential store on a dev box logs and continues rather than
- * hard-crashing the window. The authoritative packaged-Windows proof is the
- * deferred M1 spike.
+ * the encryption core.
+ *
+ * FAILS CLOSED: any initialization failure — a corrupted/tampered envelope, an
+ * unavailable KEK/OS credential store, a rejected SQLCipher key, a migration
+ * error, or a native-ABI mismatch — is propagated to the caller rather than
+ * swallowed. The DR-004 guarantee is "no verified encryption core, no app": the
+ * caller (src/main/index.ts) MUST NOT open the main window if this rejects.
  */
-export async function bootstrap(): Promise<EncryptionCore | undefined> {
-  try {
-    const { app, safeStorage } = await import('electron')
-    return await initializeEncryptionCore({
-      userDataDir: app.getPath('userData'),
-      safeStorage: safeStorage as unknown as SafeStorageLike,
-    })
-  } catch (error) {
-    console.error('[bootstrap] encryption core initialization failed:', error)
-    return undefined
-  }
+export async function bootstrap(): Promise<EncryptionCore> {
+  const { app, safeStorage } = await import('electron')
+  return initializeEncryptionCore({
+    userDataDir: app.getPath('userData'),
+    safeStorage: safeStorage as unknown as SafeStorageLike,
+  })
 }

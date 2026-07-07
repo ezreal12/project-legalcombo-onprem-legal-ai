@@ -48,6 +48,17 @@ export class KeyManager {
     if (!slot) {
       throw new Error(`Envelope has no KEK slot '${this.kek.slotId}'`)
     }
-    return this.kek.unwrap(getWrappedDek(slot))
+    const dek = await this.kek.unwrap(getWrappedDek(slot))
+    // The KEK's AEAD only authenticates the ciphertext it was given — it has no
+    // notion of the expected DEK length, so a corrupted/tampered envelope could
+    // unwrap "successfully" into the wrong number of bytes. Catch that here,
+    // before the value is ever used to open a SQLCipher connection.
+    if (dek.length !== envelope.dekLengthBytes || dek.length !== DEK_BYTE_LENGTH) {
+      throw new Error(
+        `Unwrapped DEK length (${dek.length}) does not match the expected length ` +
+          `(${envelope.dekLengthBytes}) — the envelope may be corrupted or tampered with`,
+      )
+    }
+    return dek
   }
 }

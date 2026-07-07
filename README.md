@@ -3,8 +3,10 @@
 On-prem, CPU-only, offline Texas legal-research desktop app (Electron + TypeScript + React).
 
 This is the M1 project scaffold: a security-hardened `main` / `preload` / `renderer` build
-pipeline with unit (Vitest) and E2E (Playwright `_electron`) test harnesses. No LLM, database,
-or model-loading code is wired up yet — those arrive in later M1 tasks.
+pipeline with unit (Vitest) and E2E (Playwright `_electron`) test harnesses. A SQLCipher-backed
+envelope-encryption core (random DEK, OS-credential-store KEK, and an audit-log store scaffold —
+see DR-004) is wired into app startup. LLM and model-loading code is not wired up yet — those
+arrive in later M1 tasks.
 
 ## Toolchain (pinned)
 
@@ -28,6 +30,18 @@ npm install
 
 `npm install` is the **only** step that needs network access — Electron's postinstall
 downloads its (~100 MB) binary. Everything after this runs fully offline.
+
+### Native dependencies
+
+`better-sqlite3-multiple-ciphers` ships a native addon that must be rebuilt against the ABI of
+whichever runtime loads it. Node (used by Vitest/unit tests) and Electron (used by `npm run dev`
+and E2E) have different ABIs, so switching between them can produce a `NODE_MODULE_VERSION`
+mismatch error. If that happens, rebuild for the runtime you're about to use:
+
+```bash
+npm run rebuild:node       # rebuild for Node — before `npm run test:unit`
+npm run rebuild:electron   # rebuild for Electron — before `npm run dev` / `npm run test:e2e`
+```
 
 ## Local development
 

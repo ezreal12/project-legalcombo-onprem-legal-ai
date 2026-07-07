@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import type { Database as DatabaseType } from 'better-sqlite3'
+import { DEK_BYTE_LENGTH } from '../crypto/dek'
 
 export interface OpenEncryptedDatabaseOptions {
   /** Filesystem path to the SQLite file. */
@@ -22,6 +23,16 @@ export interface OpenEncryptedDatabaseOptions {
  * 256-bit key.
  */
 export function openEncryptedDatabase(options: OpenEncryptedDatabaseOptions): DatabaseType {
+  // This is a security-critical entry point — don't trust the caller blindly.
+  // A truncated/corrupted DEK would otherwise silently key SQLCipher with the
+  // wrong number of bytes.
+  if (options.rawKey.length !== DEK_BYTE_LENGTH) {
+    throw new Error(
+      `SQLCipher RAW key must be exactly ${DEK_BYTE_LENGTH} bytes (256-bit), ` +
+        `got ${options.rawKey.length}`,
+    )
+  }
+
   // 1. Open the connection.
   const db = new Database(options.path)
 
