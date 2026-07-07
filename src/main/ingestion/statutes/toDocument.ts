@@ -9,8 +9,6 @@ export interface ProvenanceContext {
   downloadUrl: string
   // ISO-8601 retrieval timestamp; injected so documents are deterministic in tests.
   retrievedAt: string
-  source?: string
-  license?: string
 }
 
 // The public statutes.capitol.texas.gov chapter file is named by the chapter,
@@ -50,8 +48,6 @@ export function toStatuteDocument(
       sourceUrl: canonicalSourceUrl(code, parsed.sectionNumber),
       downloadUrl: ctx.downloadUrl,
       retrievedAt: ctx.retrievedAt,
-      source: ctx.source,
-      license: ctx.license,
     }),
   }
 }

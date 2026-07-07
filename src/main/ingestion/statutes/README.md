@@ -26,6 +26,16 @@ variant (TASK-008). Same shared contract as caselaw ingestion — see
 Each code is downloaded and parsed in isolation: a failure in one code is
 recorded (`coverage[i].error`, zero documents) but never aborts the other 30.
 
+## Scope note — main-thread execution
+
+`runIngestion` unzips and parses each code's chapter HTML synchronously on the
+Electron main thread (yielding cooperatively to the event loop between codes).
+This is acceptable because statute ingestion is a background/setup-time bulk
+job intended to run before or apart from interactive UI, not concurrently with
+live user querying. If ingestion ever needs to run alongside an interactive
+UI, moving unzip/parse to a `utilityProcess` (per TASK-012's LLM-engine
+pattern) is a tracked follow-up.
+
 ## Module map
 
 | File | Responsibility |

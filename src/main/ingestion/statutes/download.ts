@@ -13,6 +13,14 @@ export interface HttpResponse {
   headers?: { get(name: string): string | null }
   json(): Promise<unknown>
   arrayBuffer(): Promise<ArrayBuffer>
+  // Real fetch() Responses expose the body as a stream; reading it
+  // incrementally lets downloadCodeZip abort as soon as the running byte
+  // count crosses MAX_RESPONSE_BYTES, without ever materializing an
+  // oversized body. Optional because the unit-test fakes in this suite
+  // (and any HttpFetch that can't expose a stream) omit it — downloadCodeZip
+  // falls back to arrayBuffer() for those. `| null` matches the real WHATWG
+  // fetch Response type (`body` is null for bodyless responses).
+  body?: ReadableStream<Uint8Array> | null
 }
 
 export type HttpFetch = (url: string) => Promise<HttpResponse>
@@ -40,6 +48,50 @@ export async function fetchManifest(http: HttpFetch): Promise<CodeEntry[]> {
   return entries
 }
 
+// Reads a response body while enforcing MAX_RESPONSE_BYTES. When `res.body`
+// is a real stream (as `fetch()` provides), this is the primary defense for
+// responses that omit or understate Content-Length: chunks are counted as
+// they arrive, and reading aborts (`reader.cancel()`) the moment the running
+// total crosses the cap, so an unbounded body is never fully materialized.
+// When no stream is available (this suite's injected fakes, or any HttpFetch
+// that can't expose one), falls back to arrayBuffer() plus a post-hoc size
+// check — a materialize-then-check backstop, weaker than the streaming path
+// but sufficient for callers that have already fully buffered the response.
+async function readCappedBody(res: HttpResponse, code: string): Promise<Uint8Array> {
+  if (!res.body) {
+    const buffer = await res.arrayBuffer()
+    if (buffer.byteLength > MAX_RESPONSE_BYTES) {
+      throw new Error(
+        `TLC zip for ${code} exceeds the ${MAX_RESPONSE_BYTES}-byte response cap (got ${buffer.byteLength} bytes)`,
+      )
+    }
+    return new Uint8Array(buffer)
+  }
+
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let received = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    received += value.byteLength
+    if (received > MAX_RESPONSE_BYTES) {
+      await reader.cancel()
+      throw new Error(
+        `TLC zip for ${code} exceeds the ${MAX_RESPONSE_BYTES}-byte response cap (got at least ${received} bytes)`,
+      )
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(received)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
+}
+
 // Downloads and unzips one code's chapter HTML bundle, returning a
 // filename -> HTML string map (only .htm chapter files are kept).
 export async function downloadCodeZip(entry: CodeEntry, http: HttpFetch): Promise<Record<string, string>> {
@@ -57,17 +109,7 @@ export async function downloadCodeZip(entry: CodeEntry, http: HttpFetch): Promis
     )
   }
 
-  // Backstop for responses that omit or understate Content-Length: bound the
-  // materialized body too. (A server that streams an unbounded body while lying
-  // about its length is only fully defeated by streaming with an abort — a
-  // heavier change deferred while the TLC source is a trusted gov endpoint.)
-  const buffer = await res.arrayBuffer()
-  if (buffer.byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error(
-      `TLC zip for ${entry.code} exceeds the ${MAX_RESPONSE_BYTES}-byte response cap (got ${buffer.byteLength} bytes)`,
-    )
-  }
-  const bytes = new Uint8Array(buffer)
+  const bytes = await readCappedBody(res, entry.code)
 
   // fflate's filter runs before an entry is decompressed, so oversized
   // entries are rejected without ever being inflated.

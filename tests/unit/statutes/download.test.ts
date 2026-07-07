@@ -118,6 +118,37 @@ describe('downloadCodeZip', () => {
     ).rejects.toThrow(/total decompressed cap/)
   })
 
+  it('aborts a streamed response as soon as the running byte count exceeds the cap, without draining the full body', async () => {
+    // An unbounded stream: every pull() enqueues another chunk and the stream
+    // never closes on its own. If downloadCodeZip buffered the whole body
+    // before checking its size, this stream would never finish; the only way
+    // the rejection below can be observed is if the read loop aborts early.
+    const chunkSize = Math.floor(MAX_RESPONSE_BYTES / 2) + 1
+    let pullCount = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pullCount++
+        controller.enqueue(new Uint8Array(chunkSize))
+      },
+    })
+    const http: HttpFetch = async () => ({
+      ok: true,
+      status: 200,
+      body: stream,
+      json: async () => ({}),
+      arrayBuffer: async () => {
+        throw new Error('arrayBuffer() must not be used when a streaming body is available')
+      },
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/response cap/)
+    // Only a couple of chunks were pulled before the cap aborted the read —
+    // nowhere near what an unbounded stream would eventually produce.
+    expect(pullCount).toBeLessThan(5)
+  })
+
   it('throws a code-tagged error on a non-OK zip HTTP status', async () => {
     const http: HttpFetch = async () => ({
       ok: false,

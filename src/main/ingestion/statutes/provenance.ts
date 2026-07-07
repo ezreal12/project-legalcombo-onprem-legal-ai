@@ -20,14 +20,12 @@ export interface StatuteProvenanceParams {
   downloadUrl: string
   // ISO-8601 retrieval timestamp; injected so documents are deterministic in tests.
   retrievedAt: string
-  source?: string
-  license?: string
 }
 
 export function buildStatuteProvenance(params: StatuteProvenanceParams): StatuteProvenance {
   return {
-    source: params.source ?? TLC_SOURCE,
-    license: params.license ?? TLC_LICENSE,
+    source: TLC_SOURCE,
+    license: TLC_LICENSE,
     retrievedAt: params.retrievedAt,
     annotationStatus: 'unannotated',
     updateCadence: UPDATE_CADENCE,

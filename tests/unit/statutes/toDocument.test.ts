@@ -50,3 +50,46 @@ describe('toStatuteDocument', () => {
     )
   })
 })
+
+// The appendix/legacy URL scheme below is pinned as a regression against the
+// code's actual `chapterOf`/`canonicalSourceUrl` output (sectionNumber.split('.')[0]),
+// NOT verified against a live statutes.capitol.texas.gov appendix/article file —
+// those forms aren't reachable through the 31 codified codes exercised by the
+// live coverage test (see README "Scope note"). Live verification of this URL
+// shape is a tracked follow-up.
+describe('toStatuteDocument (canonical source URL, broadened section-number formats)', () => {
+  it('derives the chapter segment from a letter-prefixed appendix section number', () => {
+    const html = `<html><body><pre>
+      <p class="center" style="font-weight:bold;">THE TEXAS CONSTITUTION</p>
+      <p class="center" style="font-weight:bold;">APPENDIX</p>
+      <p class="left"><a name="AP.1"></a></p>
+      <p class="left">A temporary provision may be included in a joint resolution.</p>
+    </pre></body></html>`
+    const [parsed] = parseChapterHtml(html, { code: 'CN' })
+
+    const doc = toStatuteDocument(parsed, ctx)
+
+    expect(doc.sectionNumber).toBe('AP.1')
+    expect(doc.provenance.sourceUrl).toBe(
+      'https://statutes.capitol.texas.gov/Docs/CN/htm/CN.AP.htm#AP.1',
+    )
+  })
+
+  it('derives the chapter segment from a revised-civil-statutes article number with letters and parentheses', () => {
+    const html = `<html><body><pre>
+      <p class="center" style="font-weight:bold;">INSURANCE CODE - NOT CODIFIED</p>
+      <p class="center" style="font-weight:bold;">CHAPTER 1. EXAMPLE</p>
+      <p class="left"><a name="6243e.2(1)"></a></p>
+      <p class="left"><a>Art. 6243e.2(1).  FIREFIGHTERS.</a>  Body text.</p>
+      <p class="left">Acts 1997, 75th Leg., ch. 1, eff. Sept. 1, 1997.</p>
+    </pre></body></html>`
+    const [parsed] = parseChapterHtml(html, { code: 'I3' })
+
+    const doc = toStatuteDocument(parsed, ctx)
+
+    expect(doc.sectionNumber).toBe('6243e.2(1)')
+    expect(doc.provenance.sourceUrl).toBe(
+      'https://statutes.capitol.texas.gov/Docs/I3/htm/I3.6243e.htm#6243e.2(1)',
+    )
+  })
+})

@@ -55,6 +55,14 @@ async function forEachWithConcurrency<T>(
 // then download each of the 31 codes' chapter zips with bounded concurrency,
 // parsing every chapter into sections and converting each section to a
 // common-format document as soon as its download completes.
+//
+// Constraint: this is a background/setup-time bulk job (a full 31-code run
+// unzips + parses everything synchronously on the Electron main thread,
+// yielding only between codes — see the setImmediate below). It is intended
+// to run before or apart from interactive UI, not concurrently with live user
+// querying. Moving unzip/parse to a utilityProcess (per TASK-012's LLM-engine
+// pattern) is a tracked follow-up if ingestion ever needs to run alongside an
+// interactive UI.
 export async function runIngestion(http: HttpFetch, options: IngestionOptions = {}): Promise<IngestionResult> {
   const retrievedAt = options.retrievedAt ?? new Date().toISOString()
   const entries = await fetchManifest(http)
@@ -82,6 +90,13 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
         documents: codeDocuments,
         coverage: { code: entry.code, sectionCount: codeDocuments.length },
       }
+      // Cooperative yield: unzip + parse above is synchronous CPU work on the
+      // Electron main thread. Ingestion is a background/setup-time bulk job
+      // (see README "What this does" / class doc on runIngestion below), not
+      // meant to run concurrently with interactive UI, so a full worker_thread/
+      // utilityProcess split isn't warranted yet — this yield just keeps a long
+      // back-to-back run of many codes from monopolizing the event loop.
+      await new Promise((resolve) => setImmediate(resolve))
     } catch (err) {
       perCode[index] = {
         documents: [],
