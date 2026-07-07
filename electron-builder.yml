@@ -6,6 +6,11 @@ directories:
 files:
   - out/**
   - package.json
+# node-llama-cpp ships a native binary that cannot load from inside the ASAR
+# archive; unpack it (DR-002 §4.2). Packaging itself remains TASK-008.
+asarUnpack:
+  - "**/node_modules/node-llama-cpp/**"
+  - "**/node_modules/@node-llama-cpp/**"
 win:
   target:
     - target: nsis
