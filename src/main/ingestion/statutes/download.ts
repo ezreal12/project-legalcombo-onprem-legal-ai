@@ -7,6 +7,10 @@ import { parseManifest, validateManifest, buildZipUrl, type CodeEntry } from './
 export interface HttpResponse {
   ok: boolean
   status: number
+  // WHATWG Headers satisfies this; used to reject oversized responses by their
+  // declared Content-Length before the body is materialized. Optional so tests
+  // and other callers need not supply it.
+  headers?: { get(name: string): string | null }
   json(): Promise<unknown>
   arrayBuffer(): Promise<ArrayBuffer>
 }
@@ -43,6 +47,20 @@ export async function downloadCodeZip(entry: CodeEntry, http: HttpFetch): Promis
   const res = await http(url)
   if (!res.ok) throw new Error(`TLC zip fetch failed for ${entry.code}: HTTP ${res.status}`)
 
+  // First line of defense: reject an oversized response by its declared
+  // Content-Length BEFORE materializing the body, so a server advertising a
+  // huge payload never forces a multi-MB allocation in the main process.
+  const declaredLength = Number(res.headers?.get('content-length') ?? '')
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+    throw new Error(
+      `TLC zip for ${entry.code} declares ${declaredLength} bytes, exceeding the ${MAX_RESPONSE_BYTES}-byte response cap`,
+    )
+  }
+
+  // Backstop for responses that omit or understate Content-Length: bound the
+  // materialized body too. (A server that streams an unbounded body while lying
+  // about its length is only fully defeated by streaming with an abort — a
+  // heavier change deferred while the TLC source is a trusted gov endpoint.)
   const buffer = await res.arrayBuffer()
   if (buffer.byteLength > MAX_RESPONSE_BYTES) {
     throw new Error(
