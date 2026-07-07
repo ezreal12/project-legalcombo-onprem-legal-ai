@@ -1,9 +1,11 @@
 import { ipcMain } from 'electron'
 import { readDisclaimerState, acknowledgeDisclaimer } from '../disclaimerStore'
+import {
+  DISCLAIMER_GET_CHANNEL,
+  DISCLAIMER_ACKNOWLEDGE_CHANNEL,
+} from '../../shared/disclaimerIpcChannels'
 
-/** IPC channel names for the disclaimer gate (shared contract with the preload bridge). */
-export const DISCLAIMER_GET_CHANNEL = 'disclaimer:get'
-export const DISCLAIMER_ACKNOWLEDGE_CHANNEL = 'disclaimer:acknowledge'
+export { DISCLAIMER_GET_CHANNEL, DISCLAIMER_ACKNOWLEDGE_CHANNEL }
 
 /** Register the disclaimer IPC handlers. Call once inside `app.whenReady()`. */
 export function registerDisclaimerIpc(): void {
