@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
 import { fetchManifest, downloadCodeZip } from '../../../src/main/ingestion/statutes/download'
+import {
+  MAX_RESPONSE_BYTES,
+  MAX_ENTRY_DECOMPRESSED_BYTES,
+} from '../../../src/main/ingestion/statutes/download'
 import type { HttpFetch, HttpResponse } from '../../../src/main/ingestion/statutes/download'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -61,5 +65,36 @@ describe('downloadCodeZip', () => {
     expect(requested).toEqual(['https://tcss.legis.texas.gov/resources/Zips/PE.htm.zip'])
     expect(Object.keys(chapters)).toEqual(['pe.2.htm'])
     expect(chapters['pe.2.htm']).toContain('PROOF BEYOND A REASONABLE DOUBT')
+  })
+
+  it('rejects a response body larger than the response size cap', async () => {
+    const oversized = new ArrayBuffer(MAX_RESPONSE_BYTES + 1)
+    const http: HttpFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+      arrayBuffer: async () => oversized,
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/response cap/)
+  })
+
+  it('rejects a zip entry whose declared decompressed size exceeds the decompression-bomb cap', async () => {
+    // A large, highly-compressible (all-zero) buffer mimics a classic zip
+    // bomb: tiny compressed payload, huge declared decompressed size.
+    const bomb = new Uint8Array(MAX_ENTRY_DECOMPRESSED_BYTES + 1)
+    const zipped = zipSync({ 'bomb.htm': bomb })
+    const http: HttpFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+      arrayBuffer: async () => zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength),
+    })
+
+    await expect(
+      downloadCodeZip({ code: 'PE', codeName: 'Penal Code', htmlZipPath: '/Zips/PE.htm.zip' }, http),
+    ).rejects.toThrow(/decompressed/)
   })
 })

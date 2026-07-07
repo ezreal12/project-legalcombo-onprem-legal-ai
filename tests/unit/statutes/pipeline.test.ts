@@ -44,4 +44,32 @@ describe('runIngestion', () => {
     expect(pe201?.provenance.retrievedAt).toBe('2026-07-07T00:00:00.000Z')
     expect(pe201?.provenance.downloadUrl).toBe('https://tcss.legis.texas.gov/resources/Zips/PE.htm.zip')
   })
+
+  it('overlaps zip downloads instead of awaiting each code strictly one at a time', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const trackedHttp: HttpFetch = async (url) => {
+      if (url.endsWith('.json')) return http(url)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      // Yield so other in-flight downloads get a chance to start before this
+      // one resolves, mimicking real overlapping network I/O.
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      inFlight--
+      return http(url)
+    }
+
+    await runIngestion(trackedHttp, { retrievedAt: '2026-07-07T00:00:00.000Z' })
+
+    expect(maxInFlight).toBeGreaterThan(1)
+  })
+
+  it('still produces one coverage entry per code, in manifest order, under concurrent downloads', async () => {
+    const { coverage } = await runIngestion(http, { retrievedAt: '2026-07-07T00:00:00.000Z' })
+
+    const expectedOrder = (rawManifest as { StatuteCode: Array<{ code: string }> }).StatuteCode.map(
+      (row) => row.code,
+    )
+    expect(coverage.map((c) => c.code)).toEqual(expectedOrder)
+  })
 })

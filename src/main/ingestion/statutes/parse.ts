@@ -23,6 +23,19 @@ export interface ChapterContext {
 // TLC amendment-history paragraphs begin with one of these verbs.
 const HISTORY_START = /^(Acts|Added by|Amended by|Reenacted|Repealed|Renumbered|Transferred|Redesignated)\b/
 
+// Most codified titles head each section "Sec. N. ...", but codes that retain
+// pre-codification numbering (e.g. I1, Insurance Code - Not Codified) head
+// theirs "Art. N. ..." instead.
+const SECTION_HEAD = /^(?:Sec|Art)\.\s/
+const SECTION_HEAD_TEXT = /^(?:Sec|Art)\.\s+\S+\.\s+(.+?)\.?$/
+
+// Section numbers are taken verbatim from the remote HTML's anchor and flow
+// into the document id and canonical source URL, so only a narrow,
+// known-good format (digits, optionally followed by letters/digits/dots/
+// hyphens, e.g. '2.01', '2.1', '1.04D', '1.09-1') is accepted; anything else
+// is rejected rather than propagated unchecked.
+const SECTION_NUMBER = /^[0-9]+[A-Za-z0-9.-]*$/
+
 function normalize(text: string): string {
   // \s in JS also matches U+00A0, collapsing TLC non-breaking spaces.
   return text.replace(/\s+/g, ' ').trim()
@@ -57,7 +70,9 @@ function applyHeader(structure: StatuteStructure, headerText: string): void {
     delete structure.subchapter
   } else if (/^SUBTITLE\b/.test(headerText)) {
     structure.subtitle = headerText
-  } else if (/^CHAPTER\b/.test(headerText)) {
+  } else if (/^CHAPTER\b/.test(headerText) || /^ARTICLE\b/.test(headerText)) {
+    // The Texas Constitution (CN) is organized by Article/Section rather than
+    // Title/Chapter/Section; ARTICLE is its chapter-equivalent container.
     structure.chapter = headerText
     delete structure.subchapter
   } else if (/^SUBCHAPTER\b/.test(headerText)) {
@@ -116,6 +131,11 @@ export function parseChapterHtml(html: string, ctx: ChapterContext): ParsedSecti
 
     const anchorNumber = sectionAnchorNumber(p)
     if (anchorNumber) {
+      if (!SECTION_NUMBER.test(anchorNumber)) {
+        throw new Error(
+          `Unexpected section anchor format in ${ctx.code}: ${JSON.stringify(anchorNumber)}`,
+        )
+      }
       if (open) sections.push(finalize(open))
       open = {
         sectionNumber: anchorNumber,
@@ -133,9 +153,9 @@ export function parseChapterHtml(html: string, ctx: ChapterContext): ParsedSecti
     const pText = normalize(p.text)
     if (pText === '') continue
 
-    if (open.phase === 'awaitingHead' && pText.startsWith('Sec.')) {
+    if (open.phase === 'awaitingHead' && SECTION_HEAD.test(pText)) {
       const headText = normalize(p.querySelectorAll('a')[0]?.text ?? '')
-      const catchMatch = headText.match(/^Sec\.\s+\S+\.\s+(.+?)\.?$/)
+      const catchMatch = headText.match(SECTION_HEAD_TEXT)
       open.catchline = catchMatch ? catchMatch[1] : ''
       const body = pText.slice(pText.indexOf(headText) + headText.length)
       open.bodyParts.push(body)

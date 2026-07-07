@@ -20,6 +20,18 @@ describe('parseManifest', () => {
       htmlZipPath: '/Zips/PE.htm.zip',
     })
   })
+
+  it('throws on a payload missing the StatuteCode array', () => {
+    expect(() => parseManifest({})).toThrow(/Invalid TLC manifest/)
+  })
+
+  it('throws when StatuteCode is not an array', () => {
+    expect(() => parseManifest({ StatuteCode: 'not-an-array' })).toThrow(/Invalid TLC manifest/)
+  })
+
+  it('throws on a null payload', () => {
+    expect(() => parseManifest(null)).toThrow(/Invalid TLC manifest/)
+  })
 })
 
 describe('buildZipUrl', () => {

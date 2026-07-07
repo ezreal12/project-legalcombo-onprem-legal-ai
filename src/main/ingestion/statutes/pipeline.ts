@@ -22,17 +22,44 @@ export interface IngestionOptions {
   retrievedAt?: string
 }
 
-// Orchestrates the full statute ingestion: fetch + validate the manifest, then
-// for each of the 31 codes download the chapter zip, parse every chapter into
-// sections, and convert each section to a common-format document.
+// Number of codes downloaded concurrently. Download is I/O-bound (network
+// fetch of TLC zip files), so a small worker pool overlaps latency across
+// codes instead of summing it, while staying polite toward the TLC server
+// and keeping at most a handful of zip buffers resident at once.
+const DOWNLOAD_CONCURRENCY = 4
+
+// Runs `fn` over `items` with at most `limit` calls in flight at a time,
+// invoking `fn` with each item's original index so callers can write results
+// back in a stable, input order regardless of completion order.
+async function forEachWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<void>,
+): Promise<void> {
+  let nextIndex = 0
+  async function worker(): Promise<void> {
+    for (;;) {
+      const index = nextIndex++
+      if (index >= items.length) return
+      await fn(items[index], index)
+    }
+  }
+  const workerCount = Math.min(limit, items.length)
+  await Promise.all(Array.from({ length: workerCount }, worker))
+}
+
+// Orchestrates the full statute ingestion: fetch + validate the manifest,
+// then download each of the 31 codes' chapter zips with bounded concurrency,
+// parsing every chapter into sections and converting each section to a
+// common-format document as soon as its download completes.
 export async function runIngestion(http: HttpFetch, options: IngestionOptions = {}): Promise<IngestionResult> {
   const retrievedAt = options.retrievedAt ?? new Date().toISOString()
   const entries = await fetchManifest(http)
 
   const documents: StatuteSection[] = []
-  const coverage: CoverageReport[] = []
+  const coverage: CoverageReport[] = new Array(entries.length)
 
-  for (const entry of entries) {
+  await forEachWithConcurrency(entries, DOWNLOAD_CONCURRENCY, async (entry, index) => {
     const downloadUrl = buildZipUrl(entry)
     const chapters = await downloadCodeZip(entry, http)
 
@@ -44,8 +71,8 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
       }
     }
 
-    coverage.push({ code: entry.code, sectionCount })
-  }
+    coverage[index] = { code: entry.code, sectionCount }
+  })
 
   return { documents, coverage }
 }
