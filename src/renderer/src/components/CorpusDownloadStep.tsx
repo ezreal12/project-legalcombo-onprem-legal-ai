@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import { useEffect, type JSX } from 'react'
 import type { CorpusPhase, CorpusProgress } from '../../../shared/corpusIpcChannels'
 import { useCorpusDownload } from '../hooks/useCorpusDownload'
 import {
@@ -21,8 +21,18 @@ import styles from './CorpusDownloadStep.module.css'
  * (owns its `useCorpusDownload` hook + copy) so TASK-027 can relocate it into the DR-008
  * wizard sequence as a move, not a rewrite. Stable data-testids drive the e2e assertions.
  */
-export function CorpusDownloadStep(): JSX.Element {
+export interface CorpusDownloadStepProps {
+  /** Fired once the corpus build reaches 'complete', so the wizard can enable advancing. */
+  readonly onComplete?: () => void
+}
+
+export function CorpusDownloadStep({ onComplete }: CorpusDownloadStepProps = {}): JSX.Element {
   const { phase, lastUpdatedAt, progress, start, retry } = useCorpusDownload()
+
+  useEffect(() => {
+    if (phase === 'complete') onComplete?.()
+  }, [phase, onComplete])
+
   return (
     <CorpusDownloadStepView
       phase={phase}
