@@ -11,10 +11,15 @@ files:
 npmRebuild: true
 # node-llama-cpp ships a native binary that cannot load from inside the ASAR
 # archive; unpack it (DR-002 §4.2). Packaging itself remains TASK-008.
+# sqlite-vec ships a per-platform SQLite loadable (vec0.dll/.so/.dylib) in its
+# sqlite-vec-<os>-<arch> subpackage. Loadable extensions cannot be dlopen'd from
+# inside the asar, so unpack them; getVecExtensionPath() rewrites the load path
+# to app.asar.unpacked (TASK-006 spike).
 asarUnpack:
   - "**/*.node"
   - "**/node_modules/node-llama-cpp/**"
   - "**/node_modules/@node-llama-cpp/**"
+  - "**/node_modules/sqlite-vec-*/**"
 win:
   target:
     - target: nsis

@@ -2,12 +2,20 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { DEK_BYTE_LENGTH } from '../crypto/dek'
+import { loadVecExtension } from './vec'
 
 export interface OpenEncryptedDatabaseOptions {
   /** Filesystem path to the SQLite file. */
   path: string
   /** 32-byte raw Data Encryption Key. Used directly as the SQLCipher RAW key. */
   rawKey: Buffer
+  /**
+   * Opt-in: load the sqlite-vec extension after the key is set, enabling `vec0`
+   * virtual tables (matter/case-law vector indexing). Off by default so the
+   * audit-log DB ({@link getAuditDb}) stays vec-free. Must load AFTER `PRAGMA
+   * key` and BEFORE any `vec0` vtable — enforced by the ordering below.
+   */
+  loadVectorExtension?: boolean
 }
 
 /**
@@ -40,9 +48,13 @@ export function openEncryptedDatabase(options: OpenEncryptedDatabaseOptions): Da
   const hexKey = options.rawKey.toString('hex')
   db.pragma(`key = "x'${hexKey}'"`)
 
-  // 3. loadExtension (sqlite-vec) hook — intentionally NOT called here. It is
-  //    added in TASK-003 and MUST run after PRAGMA key (this point), before any
-  //    virtual table is created. Do not reorder.
+  // 3. loadExtension (sqlite-vec) hook — opt-in. MUST run after PRAGMA key (this
+  //    point) and before any virtual table is created. Reversing this order
+  //    fails on SQLite 3.48+ (verified in the TASK-006 spike). The audit DB does
+  //    not pass the flag, so it stays vec-free. Do not reorder.
+  if (options.loadVectorExtension) {
+    loadVecExtension(db)
+  }
 
   // 4. WAL for concurrent read/write and crash resilience.
   db.pragma('journal_mode = WAL')
