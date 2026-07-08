@@ -17,7 +17,7 @@ import type { CitationVerificationResult } from './citationVerification'
  */
 export interface CoverageGapConfig {
   /** Minimum top-hit confidence [0,1] below which retrieval is treated as a gap. */
-  confidenceThreshold: number
+  readonly confidenceThreshold: number
 }
 
 /**

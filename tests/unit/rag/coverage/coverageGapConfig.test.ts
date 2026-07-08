@@ -67,4 +67,23 @@ describe('parseCoverageGapConfig', () => {
     expect(DEFAULT_COVERAGE_GAP_CONFIG.confidenceThreshold).toBeGreaterThan(0)
     expect(DEFAULT_COVERAGE_GAP_CONFIG.confidenceThreshold).toBeLessThan(1)
   })
+
+  it('returns a fresh object on each fallback call, never the shared default reference', () => {
+    const first = parseCoverageGapConfig(null)
+    const second = parseCoverageGapConfig(null)
+    expect(first).not.toBe(second)
+    expect(first).not.toBe(DEFAULT_COVERAGE_GAP_CONFIG)
+  })
+
+  it('does not let a caller mutating one fallback result corrupt subsequent calls', () => {
+    const conservativeDefaultThreshold = 0.6
+    const first = parseCoverageGapConfig('{not json')
+    // Simulates a caller bypassing the readonly type guard (e.g. via `as any` or
+    // plain JS) to prove the runtime object itself is not the shared default.
+    ;(first as { confidenceThreshold: number }).confidenceThreshold = 0.01
+
+    const second = parseCoverageGapConfig(null)
+
+    expect(second.confidenceThreshold).toBe(conservativeDefaultThreshold)
+  })
 })

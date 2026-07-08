@@ -26,22 +26,22 @@ export function coverageGapConfigPath(userDataDir: string): string {
  * corrupt file can never disable the honesty gate.
  */
 export function parseCoverageGapConfig(raw: string | null): CoverageGapConfig {
-  if (raw === null) return DEFAULT_COVERAGE_GAP_CONFIG
+  if (raw === null) return { ...DEFAULT_COVERAGE_GAP_CONFIG }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
-    return DEFAULT_COVERAGE_GAP_CONFIG
+    return { ...DEFAULT_COVERAGE_GAP_CONFIG }
   }
 
-  if (typeof parsed !== 'object' || parsed === null) return DEFAULT_COVERAGE_GAP_CONFIG
+  if (typeof parsed !== 'object' || parsed === null) return { ...DEFAULT_COVERAGE_GAP_CONFIG }
 
   const threshold = (parsed as Record<string, unknown>)['confidenceThreshold']
   if (typeof threshold !== 'number' || !Number.isFinite(threshold)) {
-    return DEFAULT_COVERAGE_GAP_CONFIG
+    return { ...DEFAULT_COVERAGE_GAP_CONFIG }
   }
-  if (threshold < 0 || threshold > 1) return DEFAULT_COVERAGE_GAP_CONFIG
+  if (threshold < 0 || threshold > 1) return { ...DEFAULT_COVERAGE_GAP_CONFIG }
 
   return { confidenceThreshold: threshold }
 }
