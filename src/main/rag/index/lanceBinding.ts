@@ -38,6 +38,10 @@ export interface LanceTable {
   createFtsIndex(column: string): Promise<void>
   /** Vector + FTS hybrid search fused with RRF; rows carry `_relevance_score`. */
   hybridSearch(query: HybridQuery): Promise<LanceRow[]>
+  /** Fetch rows by primary id (no scoring). Used for parent-section expansion:
+   *  resolving the whole parent chunk of a matched child. Rows lack a
+   *  `_relevance_score`; order is not guaranteed and unmatched ids are absent. */
+  getByIds(ids: string[]): Promise<LanceRow[]>
 }
 
 export interface LanceConnection {

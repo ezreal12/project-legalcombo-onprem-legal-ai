@@ -65,6 +65,14 @@ function wrapTable(mod: LanceModule, table: NativeTable): LanceTable {
         .toArray()
       return rows as LanceRow[]
     },
+    async getByIds(ids: string[]): Promise<LanceRow[]> {
+      if (ids.length === 0) return []
+      // Datafusion SQL predicate; single quotes in an id are escaped by doubling
+      // so an id can never break out of its string literal.
+      const list = ids.map((id) => `'${id.replace(/'/g, "''")}'`).join(', ')
+      const rows = await table.query().where(`id IN (${list})`).toArray()
+      return rows as LanceRow[]
+    },
   }
 }
 
