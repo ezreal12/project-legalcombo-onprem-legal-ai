@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('buildMatterCitationRegistry', () => {
-  it('indexes every chunk of the matter by (documentId, ordinal) for round-trip verification', async () => {
+  it('indexes a cited chunk of the matter by (documentId, ordinal) for round-trip verification', async () => {
     const matter = matters.createMatter('Cite')
     const doc = await docs.uploadDocument({
       matterId: matter.matterId,
@@ -44,7 +44,7 @@ describe('buildMatterCitationRegistry', () => {
       bytes: read('sample.pdf'),
     })
 
-    const registry = buildMatterCitationRegistry(matters, matter.matterId)
+    const registry = buildMatterCitationRegistry(matters, matter.matterId, [{ documentId: doc.documentId, ordinal: 0 }])
 
     // The first chunk's real content is present at its anchor and round-trips.
     const content = registry.lookup(doc.documentId, 0)
@@ -57,12 +57,12 @@ describe('buildMatterCitationRegistry', () => {
 
   it('returns undefined for a position that does not exist in the matter', () => {
     const matter = matters.createMatter('Empty')
-    const registry = buildMatterCitationRegistry(matters, matter.matterId)
+    const registry = buildMatterCitationRegistry(matters, matter.matterId, [{ documentId: 'no-such-doc', ordinal: 0 }])
 
     expect(registry.lookup('no-such-doc', 0)).toBeUndefined()
   })
 
-  it('verifies against the WHOLE matter chunk set, not just a retrieved subset (a real-but-unretrieved anchor still verifies)', async () => {
+  it('resolves every cited ordinal even when it was never part of a retrieved search context (trade-off D: a real-but-unretrieved anchor still verifies)', async () => {
     const matter = matters.createMatter('Whole')
     const doc = await docs.uploadDocument({
       matterId: matter.matterId,
@@ -71,12 +71,54 @@ describe('buildMatterCitationRegistry', () => {
     })
     const db = matters.getConnection(matter.matterId)
     const rows = db.prepare('SELECT ordinal FROM chunks WHERE document_id = ? ORDER BY ordinal').all(doc.documentId) as Array<{ ordinal: number }>
+    const anchors = rows.map((r) => ({ documentId: doc.documentId, ordinal: r.ordinal }))
 
-    const registry = buildMatterCitationRegistry(matters, matter.matterId)
+    const registry = buildMatterCitationRegistry(matters, matter.matterId, anchors)
 
-    // Every stored ordinal is present in the registry.
+    // Every cited ordinal resolves, regardless of retrieval history — the
+    // registry is queried by the citation's own claimed anchor, not by
+    // whatever the search step happened to surface.
     for (const { ordinal } of rows) {
       expect(registry.lookup(doc.documentId, ordinal)).toBeDefined()
     }
+  })
+
+  it('does not resolve an anchor that exists in the matter but was never cited/requested (targeted query, not a whole-table load)', () => {
+    const matter = matters.createMatter('Targeted')
+    const db = matters.getConnection(matter.matterId)
+    const insertChunk = db.prepare(
+      'INSERT INTO chunks (chunk_id, document_id, ordinal, content, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    insertChunk.run(1, 'doc-1', 0, 'requested chunk content', new Date().toISOString())
+    insertChunk.run(2, 'doc-1', 1, 'never requested chunk content', new Date().toISOString())
+
+    // Only request ordinal 0 — ordinal 1 exists in the matter but must stay
+    // unresolved because it was never part of the anchor set asked for.
+    const registry = buildMatterCitationRegistry(matters, matter.matterId, [{ documentId: 'doc-1', ordinal: 0 }])
+
+    expect(registry.lookup('doc-1', 0)).toBe('requested chunk content')
+    expect(registry.lookup('doc-1', 1)).toBeUndefined()
+  })
+
+  it('caches a resolved anchor across builds for the same matter, avoiding a repeat DB round-trip', async () => {
+    const matter = matters.createMatter('Cached')
+    const doc = await docs.uploadDocument({
+      matterId: matter.matterId,
+      filename: 'sample.pdf',
+      bytes: read('sample.pdf'),
+    })
+    const anchors = [{ documentId: doc.documentId, ordinal: 0 }]
+
+    const first = buildMatterCitationRegistry(matters, matter.matterId, anchors)
+    const original = first.lookup(doc.documentId, 0)
+    expect(original).toBeDefined()
+
+    // Remove the row from the DB directly — a fresh (uncached) build would now
+    // return undefined for this anchor.
+    const db = matters.getConnection(matter.matterId)
+    db.prepare('DELETE FROM chunks WHERE document_id = ? AND ordinal = ?').run(doc.documentId, 0)
+
+    const second = buildMatterCitationRegistry(matters, matter.matterId, anchors)
+    expect(second.lookup(doc.documentId, 0)).toBe(original)
   })
 })
