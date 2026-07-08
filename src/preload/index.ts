@@ -27,6 +27,12 @@ import {
   MATTER_DOC_UPLOAD_CHANNEL,
   MATTER_DOC_LIST_CHANNEL,
 } from '../shared/matterDocumentIpcChannels'
+import {
+  RESEARCH_ASK_CHANNEL,
+  RESEARCH_ABORT_CHANNEL,
+  RESEARCH_PROGRESS_CHANNEL,
+  type ResearchProgress,
+} from '../shared/researchIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -76,5 +82,20 @@ contextBridge.exposeInMainWorld('appShell', {
     upload: (input: { matterId: string; filename: string; bytes: ArrayBuffer }) =>
       ipcRenderer.invoke(MATTER_DOC_UPLOAD_CHANNEL, input),
     list: (matterId: string) => ipcRenderer.invoke(MATTER_DOC_LIST_CHANNEL, matterId),
+  },
+  research: {
+    // The research Q&A pipeline (search → LLM generation → citation verification)
+    // runs ENTIRELY in the main process (TASK-016). The renderer only sends the
+    // question + a correlation id and consumes the push progress stream — it never
+    // touches the LLM. `ask`/`abort` are fire-and-forget acks; results stream back
+    // over the `research:progress` push channel.
+    ask: (question: string, requestId: string) =>
+      ipcRenderer.invoke(RESEARCH_ASK_CHANNEL, question, requestId),
+    abort: (requestId: string) => ipcRenderer.invoke(RESEARCH_ABORT_CHANNEL, requestId),
+    onProgress: (listener: (progress: ResearchProgress) => void) => {
+      const handler = (_event: unknown, progress: ResearchProgress): void => listener(progress)
+      ipcRenderer.on(RESEARCH_PROGRESS_CHANNEL, handler)
+      return () => ipcRenderer.removeListener(RESEARCH_PROGRESS_CHANNEL, handler)
+    },
   },
 })

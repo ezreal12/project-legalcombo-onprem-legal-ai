@@ -9,6 +9,11 @@ import type {
 import type { MatterRecord, MatterDeleteResult } from '../shared/matter/matter'
 import type { CorpusProgress, CorpusState, CorpusStartAck } from '../shared/corpusIpcChannels'
 import type { MatterDocumentRecord } from '../shared/matterDocs/matterDocument'
+import type {
+  ResearchProgress,
+  ResearchAskAck,
+  ResearchAbortAck,
+} from '../shared/researchIpcChannels'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -68,6 +73,13 @@ export interface MatterDocApi {
   readonly list: (matterId: string) => Promise<MatterDocumentRecord[]>
 }
 
+export interface ResearchApi {
+  readonly ask: (question: string, requestId: string) => Promise<ResearchAskAck>
+  readonly abort: (requestId: string) => Promise<ResearchAbortAck>
+  /** Subscribe to the push progress stream; returns an unsubscribe function. */
+  readonly onProgress: (listener: (progress: ResearchProgress) => void) => () => void
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -77,6 +89,7 @@ export interface AppShellApi {
   readonly matter: MatterApi
   readonly corpus: CorpusApi
   readonly matterDoc: MatterDocApi
+  readonly research: ResearchApi
 }
 
 declare global {

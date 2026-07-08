@@ -1,0 +1,68 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Visually hidden but present for screen readers when it carries no visible
+   in-flight UI; the text content still drives aria-live announcements. */
+.announce {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #5b616e);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--accent, #1d4ed8);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.phase {
+  font-weight: 600;
+}
+
+.abort {
+  margin-left: auto;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border, #c4c8d0);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.abort:focus-visible {
+  outline: 3px solid var(--focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.streaming {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--border, #c4c8d0);
+  color: var(--muted, #4b5160);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2s;
+  }
+}

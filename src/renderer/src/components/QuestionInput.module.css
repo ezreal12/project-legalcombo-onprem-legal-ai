@@ -1,0 +1,43 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.label {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.input {
+  flex: 1;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border, #c4c8d0);
+  border-radius: 8px;
+  font-size: 1rem;
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--focus, #2563eb);
+  outline-offset: 1px;
+}
+
+.button {
+  padding: 0.6rem 1.1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent, #1d4ed8);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--focus, #93c5fd);
+  outline-offset: 2px;
+}
