@@ -37,7 +37,7 @@
 | TASK-013 | 검색 오케스트레이터(하이브리드 검색) | M3 | Complete | TASK-010 |
 | TASK-014 | 커버리지갭 판정기 | M3 | Complete | TASK-013 |
 | TASK-015 | 인용 검증 레이어 | M3 | Complete | TASK-010 |
-| TASK-016 | 질의응답 오케스트레이터+UI 통합 | M3 | In Progress | TASK-012, TASK-013, TASK-014, TASK-015, TASK-004 |
+| TASK-016 | 질의응답 오케스트레이터+UI 통합 | M3 | Complete | TASK-012, TASK-013, TASK-014, TASK-015, TASK-004 |
 | TASK-029 | QA 테스트셋 구축+임계값 캘리브레이션 | M3 | Complete | TASK-014, TASK-015 |
 | TASK-017 | 감사로그 기록 모듈 | M4 | Not Started | TASK-002, TASK-016 |
 | TASK-018 | Ed25519 서명 체크포인트 | M4 | Not Started | TASK-017 |
