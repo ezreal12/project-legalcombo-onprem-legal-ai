@@ -88,9 +88,8 @@ test.describe('local error log', () => {
     const requests: string[] = []
     page.on('request', (req) => requests.push(req.url()))
 
-    // Acknowledge the first-run disclaimer so the shell is fully interactive.
-    await page.getByRole('button', { name: 'I understand' }).click().catch(() => {})
-
+    // "문제 신고하기" is always-visible shell chrome (rendered alongside the install wizard,
+    // not gated behind it — TASK-027), so it's reachable on a fresh launch with no interaction.
     const button = page.getByTestId('report-problem-button')
     await expect(button).toBeVisible()
 

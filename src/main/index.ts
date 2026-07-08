@@ -156,7 +156,14 @@ app.whenReady().then(async () => {
   // (the error log is a deliberately plaintext, pre-bootstrap store), so
   // register them up-front, before bootstrap(). This keeps them available even
   // on the fail-closed / disaster-recovery path where startApp() never runs.
-  registerInstallHardwareIpc()
+  registerInstallHardwareIpc({
+    resolveModelsDir: () =>
+      resolveModelsDir({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        userDataDir: userData,
+      }),
+  })
   // Install-step corpus download + index build (TASK-026). Independent of the encryption
   // core (the corpus is public caselaw/statute data), so register up-front like the
   // hardware step. The heavy pipeline runs in the corpus utilityProcess (see host.ts);

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isSafeStorageAvailable } from './support/isSafeStorageAvailable'
+import { seedCorpusComplete, seedDisclaimerAcknowledged } from './support/installWizardSupport'
 
 const MAIN = join(__dirname, '../../out/main/index.js')
 
@@ -11,6 +12,17 @@ let app: ElectronApplication | undefined
 
 function launch(): Promise<ElectronApplication> {
   return electron.launch({ args: [MAIN, `--user-data-dir=${userDataDir}`] })
+}
+
+/**
+ * Seed hardware/model/corpus (①-③) and disclaimer (④) as already satisfied, so
+ * {@link computeInitialStep} resumes the wizard directly at recovery (⑤) on launch — the
+ * real relaunch-resume path an interrupted install goes through, without needing the live
+ * network corpus download or a bundled multi-GB GGUF in this CI-safe lane.
+ */
+function seedThroughDisclaimer(): void {
+  seedCorpusComplete(userDataDir)
+  seedDisclaimerAcknowledged(userDataDir)
 }
 
 function envelopeText(): string {
@@ -32,17 +44,15 @@ test.afterEach(async () => {
 // safeStorage unavailable, bootstrap() fails closed and no window ever opens, so
 // firstWindow() would hang for the whole timeout. Authoritative verification runs
 // on the Windows target (M1 packaging spike).
-test('first run issues, displays, and never persists the recovery code; confirming completes setup', async () => {
+test('first run issues, displays, and never persists the recovery code; confirming advances to the offline-ready step', async () => {
   test.skip(!isSafeStorageAvailable(), 'OS credential store (safeStorage) unavailable on this host')
+  seedThroughDisclaimer()
 
   app = await launch()
   const window = await app.firstWindow()
 
-  // Pass the sole hard gate: acknowledge the legal disclaimer.
-  await window.getByRole('button', { name: 'I understand' }).click()
-
-  // The one-time recovery code is now displayed in an accessible dialog, with
-  // initial focus on the sole control so it is reachable by keyboard alone.
+  // Wizard resumes directly at recovery (⑤): the one-time recovery code is displayed in an
+  // accessible dialog, with initial focus on the sole control so it is reachable by keyboard alone.
   const saved = window.getByRole('button', { name: 'I have saved it' })
   await expect(saved).toBeVisible({ timeout: 10_000 })
   await expect(saved).toBeFocused()
@@ -70,27 +80,35 @@ test('first run issues, displays, and never persists the recovery code; confirmi
   await expect(error).toHaveText(/incorrect|recovery code/i)
   await expect(error).toHaveAttribute('aria-live', 'assertive')
 
-  // Correct code → setup completes and the app content is revealed.
+  // Correct code → recovery (⑤) is done; the wizard advances to the final offline-ready
+  // step (⑥), not straight to the main app (TASK-027 added that confirmation step after ⑤).
   await input.fill(code)
   await window.getByTestId('recovery-confirm').click()
   await expect(window.getByTestId('recovery-code-input')).toHaveCount(0)
+  const offlineStep = window.getByTestId('offline-ready-step')
+  await expect(offlineStep).toBeVisible()
+  await expect(window.getByTestId('main-content')).toHaveCount(0)
+
+  // Finishing the wizard from there reveals the main app.
+  await window.getByTestId('offline-finish').click()
   await expect(window.getByTestId('main-content')).toBeVisible()
 })
 
 test('a recovery code is issued only once — a relaunch shows no setup overlay', async () => {
   test.skip(!isSafeStorageAvailable(), 'OS credential store (safeStorage) unavailable on this host')
+  seedThroughDisclaimer()
 
   app = await launch()
   const first = await app.firstWindow()
-  await first.getByRole('button', { name: 'I understand' }).click()
   await expect(first.getByTestId('recovery-code-value')).toBeVisible({ timeout: 10_000 })
   const issuedWrapped = JSON.parse(envelopeText()) as {
     slots: Array<{ slotId: string; wrappedDekB64: string }>
   }
   await app.close()
 
-  // Relaunch: disclaimer already acknowledged AND recovery already issued, so the
-  // one-time code is never re-shown and its slot is unchanged.
+  // Relaunch: hardware/model/corpus/disclaimer remain seeded/persisted, and recovery was
+  // already issued (the code is persisted the moment it's generated, before confirmation) —
+  // so onboarding is complete and the one-time code is never re-shown.
   app = await launch()
   const second = await app.firstWindow()
   await expect(second.getByTestId('main-content')).toBeVisible()

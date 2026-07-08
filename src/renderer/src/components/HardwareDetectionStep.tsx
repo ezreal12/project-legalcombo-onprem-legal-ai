@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import { useEffect, type JSX } from 'react'
 import { useHardwareDetection } from '../hooks/useHardwareDetection'
 import { toHardwareSummaryView } from '../../../shared/llm/installHardware'
 import {
@@ -18,8 +18,17 @@ import styles from './HardwareDetectionStep.module.css'
  * detection hook and copy — so TASK-027 can relocate it into the DR-008 wizard sequence as
  * a move, not a rewrite. Stable data-testids drive the e2e assertions.
  */
-export function HardwareDetectionStep(): JSX.Element {
+export interface HardwareDetectionStepProps {
+  /** Fired once the report has loaded, so the wizard can enable advancing past this step. */
+  readonly onReady?: () => void
+}
+
+export function HardwareDetectionStep({ onReady }: HardwareDetectionStepProps = {}): JSX.Element {
   const { status, report } = useHardwareDetection()
+
+  useEffect(() => {
+    if (report) onReady?.()
+  }, [report, onReady])
 
   return (
     <section

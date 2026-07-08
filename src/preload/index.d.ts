@@ -1,5 +1,6 @@
 import type { DisclaimerState } from '../shared/disclaimerConfig'
 import type { InstallHardwareReport } from '../shared/llm/installHardware'
+import type { ModelVerificationResult } from '../shared/llm/bundledModelVerification'
 import type {
   RecoveryStatus,
   RecoveryIssueResult,
@@ -22,6 +23,7 @@ export interface DisclaimerApi {
 
 export interface InstallApi {
   readonly detectHardware: () => Promise<InstallHardwareReport>
+  readonly verifyModel: () => Promise<ModelVerificationResult>
 }
 
 export interface RendererErrorPayload {

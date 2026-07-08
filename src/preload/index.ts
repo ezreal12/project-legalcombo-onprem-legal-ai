@@ -3,7 +3,10 @@ import {
   DISCLAIMER_GET_CHANNEL,
   DISCLAIMER_ACKNOWLEDGE_CHANNEL,
 } from '../shared/disclaimerIpcChannels'
-import { INSTALL_HARDWARE_DETECT_CHANNEL } from '../shared/installHardwareIpcChannels'
+import {
+  INSTALL_HARDWARE_DETECT_CHANNEL,
+  INSTALL_VERIFY_MODEL_CHANNEL,
+} from '../shared/installHardwareIpcChannels'
 import { ERROR_LOG_RENDERER_CHANNEL, REPORT_CREATE_CHANNEL } from '../shared/errorLog/channels'
 import {
   RECOVERY_STATUS_CHANNEL,
@@ -43,6 +46,8 @@ contextBridge.exposeInMainWorld('appShell', {
   },
   install: {
     detectHardware: () => ipcRenderer.invoke(INSTALL_HARDWARE_DETECT_CHANNEL),
+    // Install-wizard step ②: confirm the bundled answer + embedding GGUFs are on disk.
+    verifyModel: () => ipcRenderer.invoke(INSTALL_VERIFY_MODEL_CHANNEL),
   },
   errorLog: {
     // Fire-and-forget: forward a renderer-side error for whitelisted logging in main.
