@@ -7,6 +7,7 @@ import type {
   RecoveryUnlockResult,
 } from '../shared/recoveryIpcChannels'
 import type { MatterRecord, MatterDeleteResult } from '../shared/matter/matter'
+import type { MatterDocumentRecord } from '../shared/matterDocs/matterDocument'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -47,6 +48,17 @@ export interface MatterApi {
   readonly delete: (matterId: string) => Promise<MatterDeleteResult>
 }
 
+export interface MatterDocumentUploadInput {
+  readonly matterId: string
+  readonly filename: string
+  readonly bytes: ArrayBuffer
+}
+
+export interface MatterDocApi {
+  readonly upload: (input: MatterDocumentUploadInput) => Promise<MatterDocumentRecord>
+  readonly list: (matterId: string) => Promise<MatterDocumentRecord[]>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -54,6 +66,7 @@ export interface AppShellApi {
   readonly errorLog: ErrorLogApi
   readonly recovery: RecoveryApi
   readonly matter: MatterApi
+  readonly matterDoc: MatterDocApi
 }
 
 declare global {

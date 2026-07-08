@@ -8,7 +8,11 @@ import { registerErrorLogIpc } from './ipc/errorLogIpc'
 import { registerRecoveryIpc } from './ipc/recoveryIpc'
 import { registerRecoveryUnlockIpc } from './ipc/recoveryUnlockIpc'
 import { registerMatterIpc } from './ipc/matterIpc'
+import { registerMatterDocumentIpc } from './ipc/matterDocumentIpc'
 import { MatterService } from './db/matterService'
+import { MatterDocumentService } from './matterDocs/matterDocumentService'
+import { createLlmDocumentEmbedder } from './matterDocs/llmDocumentEmbedder'
+import { createLlmService } from './llm'
 import { bootstrap, recoverEncryptionCore, RecoveryStoreError, type EncryptionCore } from './bootstrap'
 import { isRecoveryIssued } from './crypto/recoveryService'
 import { RECOVERY_UNLOCK_CHANNEL } from '../shared/recoveryIpcChannels'
@@ -93,6 +97,17 @@ function startApp(core: EncryptionCore): void {
     dek: core.dek,
   })
   registerMatterIpc(ipcMain, matterService)
+  // Matter document upload/parse/encrypt/index (TASK-021). The embedding model is
+  // lazy-loaded on the first upload (createLlmDocumentEmbedder), so wiring it here
+  // costs nothing until a document is actually uploaded. Blobs are encrypted with
+  // a DEK-derived per-matter key; no new key material is persisted.
+  const matterDocumentService = new MatterDocumentService({
+    userDataDir: app.getPath('userData'),
+    dek: core.dek,
+    matterService,
+    embedder: createLlmDocumentEmbedder(createLlmService()),
+  })
+  registerMatterDocumentIpc(ipcMain, matterDocumentService)
   // Recovery-code flow (DR-004 KEK slot ②). `getDek` reads the live DEK held in
   // the encryption core so the code can wrap it at issuance time.
   registerRecoveryIpc(ipcMain, {

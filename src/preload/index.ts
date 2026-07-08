@@ -16,6 +16,10 @@ import {
   MATTER_LIST_CHANNEL,
   MATTER_DELETE_CHANNEL,
 } from '../shared/matterIpcChannels'
+import {
+  MATTER_DOC_UPLOAD_CHANNEL,
+  MATTER_DOC_LIST_CHANNEL,
+} from '../shared/matterDocumentIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -46,5 +50,12 @@ contextBridge.exposeInMainWorld('appShell', {
     create: (title: string) => ipcRenderer.invoke(MATTER_CREATE_CHANNEL, title),
     list: () => ipcRenderer.invoke(MATTER_LIST_CHANNEL),
     delete: (matterId: string) => ipcRenderer.invoke(MATTER_DELETE_CHANNEL, matterId),
+  },
+  matterDoc: {
+    // Uploads are processed entirely locally in the main process (TASK-021):
+    // parse → encrypt → index. The renderer only ships the file bytes over IPC.
+    upload: (input: { matterId: string; filename: string; bytes: ArrayBuffer }) =>
+      ipcRenderer.invoke(MATTER_DOC_UPLOAD_CHANNEL, input),
+    list: (matterId: string) => ipcRenderer.invoke(MATTER_DOC_LIST_CHANNEL, matterId),
   },
 })

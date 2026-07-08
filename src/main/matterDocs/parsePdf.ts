@@ -9,7 +9,7 @@ export async function parsePdf(bytes: Buffer): Promise<string> {
   // Copy into a standalone Uint8Array — pdfjs takes ownership of and detaches the
   // buffer it is given, which would corrupt the caller's Buffer (we still hash it).
   const data = Uint8Array.from(bytes)
-  const loadingTask = getDocument({ data, useSystemFonts: true, isEvalSupported: false })
+  const loadingTask = getDocument({ data, useSystemFonts: true })
   const doc = await loadingTask.promise
   try {
     const pages: string[] = []
