@@ -71,6 +71,7 @@
 }
 
 .action {
+  min-height: 2.75rem;
   padding: 0.6rem 1.4rem;
   border: none;
   border-radius: 8px;
@@ -83,4 +84,9 @@
 
 .action:hover {
   background: #155e75;
+}
+
+.action:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
 }

@@ -93,4 +93,22 @@ describe('App (renderer entry)', () => {
     expect(screen.getByTestId('disclaimer-banner')).toBeInTheDocument()
     expect(screen.queryByTestId('install-wizard')).toBeNull()
   })
+
+  it('shows a recoverable, screen-reader-announced error (not an infinite loading spinner) when the mount-time signal read fails', async () => {
+    ;(window as unknown as { appShell: unknown }).appShell = {
+      ready: true,
+      disclaimer: { get: vi.fn().mockRejectedValue(new Error('disk error')), acknowledge: vi.fn() },
+      install: { detectHardware: vi.fn().mockResolvedValue(REPORT), verifyModel: vi.fn() },
+      corpus: { getState: vi.fn().mockResolvedValue({ phase: 'idle', lastUpdatedAt: null }), start: vi.fn(), retry: vi.fn(), onProgress: vi.fn(() => () => {}) },
+      recovery: { status: vi.fn().mockResolvedValue({ issued: false }), issue: vi.fn(), submit: vi.fn(), unlock: vi.fn() },
+      matter: { create: vi.fn(), list: vi.fn().mockResolvedValue([]), delete: vi.fn() },
+      errorLog: { reportError: vi.fn(), createReport: vi.fn() },
+    }
+    render(<App />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('다시 시도')
+    expect(screen.queryByTestId('app-loading')).toBeNull()
+    expect(screen.queryByTestId('install-wizard')).toBeNull()
+  })
 })

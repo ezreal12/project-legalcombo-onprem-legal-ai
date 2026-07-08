@@ -117,6 +117,13 @@ describe('InstallWizard shell', () => {
     expect(screen.getByTestId('model-verification-step')).toBeInTheDocument()
   })
 
+  it('moves focus to the step region on initial mount (first step, not just later transitions)', async () => {
+    render(<Harness />)
+    await waitFor(() => expect(screen.getByTestId('install-wizard')).toBeInTheDocument())
+
+    expect(screen.getByTestId('wizard-step-region')).toHaveFocus()
+  })
+
   it('announces the current step in a polite live region and moves focus on transition', async () => {
     render(<Harness />)
     await waitFor(() => expect(screen.getByTestId('install-wizard')).toBeInTheDocument())

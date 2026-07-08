@@ -101,4 +101,39 @@ describe('useInstallWizard — orchestration', () => {
     act(() => result.current.finish())
     expect(result.current.onboardingComplete).toBe(true)
   })
+
+  it('surfaces a plain-language error and stops loading when the mount-time signal read fails', async () => {
+    ;(window as unknown as { appShell: unknown }).appShell = {
+      disclaimer: { get: vi.fn().mockRejectedValue(new Error('disk error')) },
+      recovery: { status: vi.fn().mockResolvedValue({ issued: false }) },
+      corpus: { getState: vi.fn().mockResolvedValue({ phase: 'idle', lastUpdatedAt: null }) },
+    }
+    const { result } = renderHook(() => useInstallWizard())
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.loadError).not.toBeNull()
+    expect(result.current.onboardingComplete).toBe(false)
+  })
+
+  it('retry() re-attempts the mount-time signal read and clears the error on success', async () => {
+    const get = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('disk error'))
+      .mockResolvedValueOnce({ acknowledged: false, acknowledgedAt: null })
+    ;(window as unknown as { appShell: unknown }).appShell = {
+      disclaimer: { get },
+      recovery: { status: vi.fn().mockResolvedValue({ issued: false }) },
+      corpus: { getState: vi.fn().mockResolvedValue({ phase: 'idle', lastUpdatedAt: null }) },
+    }
+    const { result } = renderHook(() => useInstallWizard())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.loadError).not.toBeNull()
+
+    act(() => result.current.retry())
+    expect(result.current.loading).toBe(true)
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.loadError).toBeNull()
+    expect(result.current.step).toBe('hardware')
+  })
 })

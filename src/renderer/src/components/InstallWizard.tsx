@@ -43,7 +43,6 @@ export function InstallWizard({ controller }: InstallWizardProps): JSX.Element {
   const { step, index, total, canBack, canNext, next, back, report, reportAndAdvance, finish } =
     controller
   const stepRegionRef = useRef<HTMLDivElement>(null)
-  const prevIndex = useRef(index)
 
   // Stable identities: the child steps fire these from effects keyed on the callback identity,
   // so recreating them each render would loop (report → re-render → new callback → effect → …).
@@ -53,9 +52,10 @@ export function InstallWizard({ controller }: InstallWizardProps): JSX.Element {
   const onAcknowledged = useCallback(() => reportAndAdvance({ acknowledged: true }), [reportAndAdvance])
   const onRecoveryDone = useCallback(() => reportAndAdvance({ recoveryDone: true }), [reportAndAdvance])
 
+  // Runs on mount AND on every subsequent index/step change (React effects always fire on
+  // mount), so the very first step gets the same focus/announcement treatment as later
+  // transitions — no manual prevIndex bookkeeping needed.
   useEffect(() => {
-    if (prevIndex.current === index) return
-    prevIndex.current = index
     // Modal steps (disclaimer/recovery) set their own initial focus; don't fight their trap.
     if (step !== 'disclaimer' && step !== 'recovery') {
       stepRegionRef.current?.focus()

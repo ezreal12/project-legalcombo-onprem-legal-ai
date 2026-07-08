@@ -41,6 +41,20 @@ function AppBody(): JSX.Element {
     return <div data-testid="app-loading" aria-busy="true" />
   }
 
+  // The mount-time signal read (disclaimer/recovery/corpus IPC) failed. Surface a plain-language,
+  // screen-reader-announced error with a way back — instead of leaving a non-technical user
+  // stranded on the silent loading screen forever, or on a wizard step with no real data.
+  if (wizard.loadError) {
+    return (
+      <div role="alert" data-testid="app-load-error">
+        <p>{wizard.loadError}</p>
+        <button type="button" data-testid="app-load-retry" onClick={wizard.retry}>
+          다시 시도
+        </button>
+      </div>
+    )
+  }
+
   if (!wizard.onboardingComplete) {
     return <InstallWizard controller={wizard} />
   }

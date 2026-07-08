@@ -23,6 +23,11 @@ const INITIAL_SIGNALS: WizardSignals = {
 export interface InstallWizardController {
   /** True until the persisted onboarding signals have been read on mount. */
   readonly loading: boolean
+  /** Plain-language message set when the mount-time signal read fails; null otherwise. While
+   *  set, the wizard itself is not shown — the shell renders a recoverable error view instead. */
+  readonly loadError: string | null
+  /** Re-attempts the mount-time signal read after a failure. */
+  readonly retry: () => void
   /** True when onboarding is finished — either already complete on mount, or the user
    *  reached and confirmed the final offline-ready step. App renders the main app instead. */
   readonly onboardingComplete: boolean
@@ -53,14 +58,18 @@ export interface InstallWizardController {
  * onboarding signals on mount (disclaimer / recovery / corpus IPC), derives whether onboarding
  * is already complete and — if not — where to resume, then drives the pure {@link wizardSteps}
  * state machine. Signals are mirrored into a ref so `next()`/`reportAndAdvance()` always decide
- * against the latest values, never a stale React snapshot.
+ * against the latest values, never a stale React snapshot. If the mount-time read itself fails
+ * (any of the three IPC calls rejects/throws), `loadError` is set with a plain-language message
+ * instead of leaving the caller stuck on `loading: true` forever; `retry()` re-attempts it.
  */
 export function useInstallWizard(): InstallWizardController {
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const [index, setIndex] = useState(0)
   const [signals, setSignals] = useState<WizardSignals>(INITIAL_SIGNALS)
   const [corpusLastUpdatedAt, setCorpusLastUpdatedAt] = useState<string | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
   const signalsRef = useRef(signals)
   signalsRef.current = signals
 
@@ -70,27 +79,40 @@ export function useInstallWizard(): InstallWizardController {
       window.appShell.disclaimer.get(),
       window.appShell.recovery.status(),
       window.appShell.corpus.getState(),
-    ]).then(([disclaimer, recovery, corpus]) => {
-      if (!active) return
-      const persisted: WizardSignals = {
-        ...INITIAL_SIGNALS,
-        acknowledged: disclaimer.acknowledged,
-        recoveryDone: recovery.issued,
-        corpusComplete: corpus.phase === 'complete',
-      }
-      signalsRef.current = persisted
-      setSignals(persisted)
-      setCorpusLastUpdatedAt(corpus.lastUpdatedAt)
-      if (isOnboardingComplete(persisted)) {
-        setFinished(true)
-      } else {
-        setIndex(stepIndex(computeInitialStep(persisted)))
-      }
-      setLoading(false)
-    })
+    ])
+      .then(([disclaimer, recovery, corpus]) => {
+        if (!active) return
+        const persisted: WizardSignals = {
+          ...INITIAL_SIGNALS,
+          acknowledged: disclaimer.acknowledged,
+          recoveryDone: recovery.issued,
+          corpusComplete: corpus.phase === 'complete',
+        }
+        signalsRef.current = persisted
+        setSignals(persisted)
+        setCorpusLastUpdatedAt(corpus.lastUpdatedAt)
+        if (isOnboardingComplete(persisted)) {
+          setFinished(true)
+        } else {
+          setIndex(stepIndex(computeInitialStep(persisted)))
+        }
+        setLoadError(null)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setLoadError('설치 정보를 불러오지 못했습니다. 다시 시도해 주세요.')
+        setLoading(false)
+      })
     return () => {
       active = false
     }
+  }, [reloadToken])
+
+  const retry = useCallback(() => {
+    setLoadError(null)
+    setLoading(true)
+    setReloadToken((t) => t + 1)
   }, [])
 
   const report = useCallback((partial: Partial<WizardSignals>) => {
@@ -115,6 +137,8 @@ export function useInstallWizard(): InstallWizardController {
   const step = WIZARD_STEPS[index]
   return {
     loading,
+    loadError,
+    retry,
     onboardingComplete: finished,
     step,
     index,
