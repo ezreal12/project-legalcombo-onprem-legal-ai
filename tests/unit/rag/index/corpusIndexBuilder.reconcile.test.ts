@@ -58,6 +58,9 @@ function harness(): Harness {
     async hybridSearch(_q: HybridQuery): Promise<LanceRow[]> {
       return []
     },
+    async getByIds(_ids: string[]): Promise<LanceRow[]> {
+      return []
+    },
   }
   const connection: LanceConnection = {
     async createTable() {
