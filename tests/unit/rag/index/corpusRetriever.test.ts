@@ -59,6 +59,35 @@ function statuteTarget(): Chunk {
   }
 }
 
+function statuteParent(): Chunk {
+  const text =
+    'Sec. 2.01. REQUIREMENT OF VOLUNTARY ACT. A person commits an offense only if he voluntarily engages in conduct, including an act, an omission, or possession.'
+  return {
+    id: 'stat-2.01#p0',
+    documentId: 'stat-2.01',
+    parentId: null,
+    level: 'parent',
+    corpusType: 'statute',
+    text,
+    span: { start: 0, end: text.length },
+    contextSummary: 'Tex. Penal Code Sec. 2.01 — Requirement of Voluntary Act',
+    contextualText: `Tex. Penal Code Sec. 2.01 — Requirement of Voluntary Act\n\n${text}`,
+    metadata: {
+      corpusType: 'statute',
+      jurisdiction: 'us-tx',
+      documentId: 'stat-2.01',
+      documentTitle: 'Requirement of Voluntary Act',
+      versionTag: 'tlc-2025-07-01',
+      effectiveDate: '1974-01-01',
+      citations: [],
+      anchorLabel: 'Tex. Penal Code Sec. 2.01',
+      sectionNumber: '2.01',
+      structure: { code: 'PE', codeName: 'Penal Code', chapter: '2' },
+      repealed: false,
+    },
+  }
+}
+
 function distractor(id: string, contextualText: string): Chunk {
   return {
     id,
@@ -168,6 +197,76 @@ describe('CorpusRetriever (real LanceDB, offline)', () => {
     try {
       const retriever = new CorpusRetriever({ indexRoot: empty, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
       await expect(retriever.search('anything')).rejects.toThrow(/no.*index/i)
+    } finally {
+      await rm(empty, { recursive: true, force: true })
+    }
+  })
+
+})
+
+// Get-by-id lookup (parent expansion support, TASK-013) + corpus as-of date. A
+// dedicated build that INCLUDES the statute parent section — kept separate from
+// the ranking suite above so the parent (which shares the child's keywords)
+// never perturbs those top-ranked-child assertions.
+describe('CorpusRetriever get-by-id + as-of (real LanceDB, offline)', () => {
+  let indexRoot: string
+
+  beforeEach(async () => {
+    indexRoot = await mkdtemp(join(tmpdir(), 'corpus-byid-'))
+    await buildCorpusIndex({
+      indexRoot,
+      ingestRunId: 'run-1',
+      versionTag: 'tlc-2025-07-01',
+      dim: KEYWORDS.length,
+      chunks: stream([statuteParent(), statuteTarget(), distractor('other', 'unrelated venue opinion')]),
+      embedder,
+      binding: nodeLanceBinding,
+      fs: nodeIndexFs,
+      clock: () => performance.now(),
+      memoryReader: () => process.memoryUsage(),
+    })
+  })
+
+  afterEach(async () => {
+    await rm(indexRoot, { recursive: true, force: true })
+  })
+
+  it('fetches chunks by id (parent lookup for expansion), normalized to RetrievalHit', async () => {
+    const retriever = new CorpusRetriever({ indexRoot, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
+
+    const hits = await retriever.fetchByIds(['stat-2.01#p0'])
+
+    expect(hits).toHaveLength(1)
+    expect(hits[0].id).toBe('stat-2.01#p0')
+    expect(hits[0].level).toBe('parent')
+    expect(hits[0].text).toContain('omission, or possession')
+    expect(hits[0].metadata.anchorLabel).toBe('Tex. Penal Code Sec. 2.01')
+  })
+
+  it('fetchByIds returns only the matched ids (missing ids are silently absent) and short-circuits on an empty list', async () => {
+    const retriever = new CorpusRetriever({ indexRoot, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
+
+    const found = await retriever.fetchByIds(['stat-2.01#p0', 'does-not-exist'])
+    expect(found.map((h) => h.id)).toEqual(['stat-2.01#p0'])
+
+    expect(await retriever.fetchByIds([])).toEqual([])
+  })
+
+  it('exposes the corpus as-of date from the live index pointer (not a per-hit effectiveDate)', async () => {
+    const retriever = new CorpusRetriever({ indexRoot, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
+
+    const asOf = await retriever.asOfDate()
+
+    // The build fixture published the pointer with a builtAt timestamp.
+    expect(asOf).toBeTruthy()
+    expect(() => new Date(asOf as string).toISOString()).not.toThrow()
+  })
+
+  it('asOfDate is null when no index has been built yet', async () => {
+    const empty = await mkdtemp(join(tmpdir(), 'corpus-empty-'))
+    try {
+      const retriever = new CorpusRetriever({ indexRoot: empty, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
+      expect(await retriever.asOfDate()).toBeNull()
     } finally {
       await rm(empty, { recursive: true, force: true })
     }
