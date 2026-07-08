@@ -94,4 +94,21 @@ describe('calibrateThreshold', () => {
     expect(report.hallucinationSafe).toBe(false)
     expect(report.recommendedThreshold).toBe(FALLBACK)
   })
+
+  it('flags hallucinationSafe=false even when fallbackThreshold does not land on a swept step', () => {
+    // Same "unflaggable" gap as above, but with a fallbackThreshold/step
+    // combination where the fallback is never one of the swept candidates
+    // (0.62 is not a multiple of the 0.1 step). Re-deriving hallucinationSafe
+    // by re-finding the recommended point in `sweep` would silently miss and
+    // default to "safe" here; the unsafe branch must report false regardless
+    // of whether the fallback threshold happens to be a swept value.
+    const report = calibrateThreshold(
+      [obs({ id: 'unflaggable', hitCount: 3, topConfidence: 1, citationCoverageGap: false, expectedCoverageGap: true })],
+      { fallbackThreshold: 0.62, step: 0.1 },
+    )
+
+    expect(report.recommendedThreshold).toBe(0.62)
+    expect(report.sweep.some((p) => p.threshold === 0.62)).toBe(false)
+    expect(report.hallucinationSafe).toBe(false)
+  })
 })

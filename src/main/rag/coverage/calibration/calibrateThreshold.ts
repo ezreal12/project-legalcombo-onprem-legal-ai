@@ -138,9 +138,15 @@ export function calibrateThreshold(
   const safe = sweep.filter((p) => p.falseNegatives === 0)
 
   let recommendedThreshold: number
+  let hallucinationSafe: boolean
   let rationale: string
   if (safe.length === 0) {
+    // No swept threshold — including whichever one fallbackThreshold happens
+    // to coincide with, if any — eliminates false negatives. The fallback is
+    // therefore unsafe by definition, regardless of whether it exactly
+    // matches a step in `sweep`.
     recommendedThreshold = options.fallbackThreshold
+    hallucinationSafe = false
     rationale =
       'No candidate threshold eliminates false negatives on the labeled set: ' +
       'some gaps are unreachable by the confidence signal alone. Keeping the ' +
@@ -148,6 +154,7 @@ export function calibrateThreshold(
       'verification, empty-retrieval). See DR-007 / OQ-003.'
   } else if (flatConfidenceCurve) {
     recommendedThreshold = options.fallbackThreshold
+    hallucinationSafe = true
     rationale =
       'Flat confidence curve: the threshold changes no classification across ' +
       '[0,1]. Retrieval confidence is max-normalized (TASK-013), so non-empty ' +
@@ -160,14 +167,14 @@ export function calibrateThreshold(
       .filter((p) => p.falsePositives === minFalsePositives)
       .reduce((a, b) => (b.threshold > a.threshold ? b : a))
     recommendedThreshold = best.threshold
+    // `best` is drawn from `safe`, i.e. falseNegatives === 0 by construction —
+    // no need to re-find it in `sweep` to know it's safe.
+    hallucinationSafe = true
     rationale =
       `Selected the most conservative threshold (${best.threshold}) with zero ` +
       `false negatives and the minimum ${minFalsePositives} false positive(s) on ` +
       'the labeled set.'
   }
-
-  const recommendedPoint = sweep.find((p) => p.threshold === recommendedThreshold)
-  const hallucinationSafe = (recommendedPoint?.falseNegatives ?? 0) === 0
 
   return { sweep, recommendedThreshold, flatConfidenceCurve, hallucinationSafe, rationale }
 }
