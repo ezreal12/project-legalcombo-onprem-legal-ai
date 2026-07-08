@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RECOVERY_UNLOCK_CHANNEL, RECOVERY_STATUS_CHANNEL } from '../../src/shared/recoveryIpcChannels'
+import { MATTER_CREATE_CHANNEL } from '../../src/shared/matterIpcChannels'
 
 // index.ts runs its whenReady().then(...) handler as a top-level side effect
 // on import, so electron, ./bootstrap, and ./crypto/recoveryService must all be
@@ -97,6 +98,21 @@ describe('main/index.ts boot-time recovery + fail-closed wiring', () => {
 
   afterEach(() => {
     rmSync(userDataDir, { recursive: true, force: true })
+  })
+
+  it('on a normal boot, registers the matter CRUD IPC and opens the main window (TASK-020 wiring)', async () => {
+    bootstrapMock.bootstrap.mockResolvedValue({ db: {}, dek: Buffer.alloc(32, 7) })
+
+    await import('../../src/main/index')
+
+    await vi.waitFor(() => {
+      expect(electronMock.BrowserWindow).toHaveBeenCalledTimes(1)
+    })
+
+    const registeredChannels = electronMock.ipcMain.handle.mock.calls.map(([channel]) => channel)
+    expect(registeredChannels).toContain(MATTER_CREATE_CHANNEL)
+    expect(electronMock.dialog.showErrorBox).not.toHaveBeenCalled()
+    expect(electronMock.app.quit).not.toHaveBeenCalled()
   })
 
   it('never constructs a window and fails closed when bootstrap() rejects and no recovery code was ever issued', async () => {

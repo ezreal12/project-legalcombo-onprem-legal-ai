@@ -11,17 +11,23 @@ export interface Migration {
   up(db: DatabaseType): void
 }
 
-/** All migrations in apply order. Append new ones with the next version number. */
-const MIGRATIONS: Migration[] = [auditLogMigration]
+/**
+ * Default migration set — the app-global audit-log store. Callers that manage a
+ * different database (e.g. a per-matter sqlite-vec file) pass their own set so
+ * an audit schema is never applied to the wrong DB.
+ */
+export const AUDIT_MIGRATIONS: Migration[] = [auditLogMigration]
 
 /**
  * Idempotently bring the database schema up to date.
  *
  * Tracks applied versions in `schema_migrations`; each pending migration runs
  * inside a transaction so a failure leaves the schema unchanged. Safe to call on
- * every startup — already-applied migrations are skipped.
+ * every startup — already-applied migrations are skipped. Each database has its
+ * own `schema_migrations` table, so version numbers are scoped per migration set
+ * (the audit set and the matter-vec set both start at version 1).
  */
-export function runMigrations(db: DatabaseType): void {
+export function runMigrations(db: DatabaseType, migrations: Migration[] = AUDIT_MIGRATIONS): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version    INTEGER PRIMARY KEY,
@@ -32,7 +38,7 @@ export function runMigrations(db: DatabaseType): void {
   const isApplied = db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?')
   const record = db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)')
 
-  for (const migration of [...MIGRATIONS].sort((a, b) => a.version - b.version)) {
+  for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
     if (isApplied.get(migration.version)) continue
     db.transaction(() => {
       migration.up(db)

@@ -6,6 +6,7 @@ import type {
   RecoverySubmitResult,
   RecoveryUnlockResult,
 } from '../shared/recoveryIpcChannels'
+import type { MatterRecord, MatterDeleteResult } from '../shared/matter/matter'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -40,12 +41,19 @@ export interface RecoveryApi {
   readonly unlock: (code: string) => Promise<RecoveryUnlockResult>
 }
 
+export interface MatterApi {
+  readonly create: (title: string) => Promise<MatterRecord>
+  readonly list: () => Promise<MatterRecord[]>
+  readonly delete: (matterId: string) => Promise<MatterDeleteResult>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
   readonly install: InstallApi
   readonly errorLog: ErrorLogApi
   readonly recovery: RecoveryApi
+  readonly matter: MatterApi
 }
 
 declare global {
