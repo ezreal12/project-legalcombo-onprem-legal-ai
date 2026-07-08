@@ -1,0 +1,93 @@
+/*
+ * Matter document upload (TASK-021). A dashed "drop zone" card with a prominent
+ * blue "파일 선택" pill button. Distinct from the red support-footer and the
+ * primary disclaimer action: this is a constructive, additive action, so it uses
+ * the blue accent (#1d4ed8) as its primary color with a soft slate card.
+ */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.75rem 1.5rem;
+  border: 2px dashed #93b4f5;
+  border-radius: 14px;
+  background: #f5f8ff;
+  text-align: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+/* Reflect the visually-hidden input's keyboard focus onto the whole card, so a
+   keyboard user gets a clear focus indication even though the input is hidden. */
+.dropzone:focus-within {
+  border-color: #1d4ed8;
+  background: #eef4ff;
+}
+
+.hint {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.pickerLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.5rem;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pickerLabel:hover {
+  background: #1e40af;
+}
+
+/* Show a focus ring on the label when the hidden input is focused via keyboard. */
+.dropzone:focus-within .pickerLabel {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 3px;
+}
+
+/*
+ * Visually hidden but STILL FOCUSABLE and in the tab order (AC#4): the standard
+ * clip technique. Do NOT use display:none / visibility:hidden — those drop the
+ * element from the tab order and would break keyboard-only selection.
+ */
+.pickerInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.status {
+  min-height: 1.25rem;
+  font-size: 0.9rem;
+  color: #1e3a8a;
+}
+
+.statusError {
+  color: #b91c1c;
+}

@@ -8,6 +8,7 @@ import type {
 } from '../shared/recoveryIpcChannels'
 import type { MatterRecord, MatterDeleteResult } from '../shared/matter/matter'
 import type { CorpusProgress, CorpusState, CorpusStartAck } from '../shared/corpusIpcChannels'
+import type { MatterDocumentRecord } from '../shared/matterDocs/matterDocument'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -56,6 +57,17 @@ export interface CorpusApi {
   readonly onProgress: (listener: (progress: CorpusProgress) => void) => () => void
 }
 
+export interface MatterDocumentUploadInput {
+  readonly matterId: string
+  readonly filename: string
+  readonly bytes: ArrayBuffer
+}
+
+export interface MatterDocApi {
+  readonly upload: (input: MatterDocumentUploadInput) => Promise<MatterDocumentRecord>
+  readonly list: (matterId: string) => Promise<MatterDocumentRecord[]>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -64,6 +76,7 @@ export interface AppShellApi {
   readonly recovery: RecoveryApi
   readonly matter: MatterApi
   readonly corpus: CorpusApi
+  readonly matterDoc: MatterDocApi
 }
 
 declare global {

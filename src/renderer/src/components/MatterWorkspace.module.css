@@ -1,0 +1,82 @@
+/*
+ * Minimal matter workspace chrome (TASK-021). A light toolbar row for selecting
+ * or creating a matter, above the upload card. Neutral slate so the blue upload
+ * card remains the focal point.
+ */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding: 1.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.selectLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.select {
+  min-height: 2.75rem;
+  min-width: 14rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+
+.select:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.createButton {
+  appearance: none;
+  min-height: 2.75rem;
+  padding: 0.45rem 1.1rem;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.createButton:hover {
+  background: #eff6ff;
+}
+
+.createButton:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.matterTitle {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+
+.empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #64748b;
+}

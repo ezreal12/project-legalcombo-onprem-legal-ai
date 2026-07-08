@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MatterService } from '../../../src/main/db/matterService'
@@ -69,6 +69,24 @@ describe('MatterService.createMatter', () => {
   })
 })
 
+describe('MatterService documents schema (TASK-021)', () => {
+  it('provisions a documents metadata table on each matter file', () => {
+    const matter = service.createMatter('Docs')
+    const db = service.getConnection(matter.matterId)
+
+    db.prepare(
+      `INSERT INTO documents
+        (document_id, matter_id, original_name, mime, sha256, blob_path, created_at, chunk_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run('doc-1', matter.matterId, 'brief.pdf', 'application/pdf', 'abc123', 'blob/path', new Date().toISOString(), 4)
+
+    const row = db
+      .prepare('SELECT document_id, original_name, chunk_count FROM documents WHERE document_id = ?')
+      .get('doc-1')
+    expect(row).toEqual({ document_id: 'doc-1', original_name: 'brief.pdf', chunk_count: 4 })
+  })
+})
+
 describe('MatterService.getConnection', () => {
   it('reuses the same connection across calls (avoids repeated key derivation)', () => {
     const matter = service.createMatter('Reused')
@@ -129,6 +147,18 @@ describe('MatterService.deleteMatter', () => {
     const matter = service.createMatter('Doomed')
     const result = service.deleteMatter(matter.matterId)
     expect(result).toEqual({ matterId: matter.matterId, auditNotice: MATTER_DELETE_AUDIT_NOTICE })
+  })
+
+  it('removes the encrypted document blob directory (TASK-021, PRD-MTR-REQ-003)', () => {
+    const matter = service.createMatter('WithDocs')
+    const docsDir = join(userDataDir, 'matters', `matter-${matter.matterId}.docs`)
+    mkdirSync(docsDir, { recursive: true })
+    writeFileSync(join(docsDir, 'doc-1.blob'), Buffer.from('ciphertext'))
+    expect(existsSync(docsDir)).toBe(true)
+
+    service.deleteMatter(matter.matterId)
+
+    expect(existsSync(docsDir)).toBe(false)
   })
 
   it('deleting a never-opened matter still removes its files and registry row', () => {

@@ -8,7 +8,9 @@ import { deriveMatterKey } from './matterKey'
 import { MatterRegistry } from './matterRegistry'
 import { MatterConnectionCache } from './matterConnectionCache'
 import { mattersDir, matterDbPath, matterFilePaths } from './matterPaths'
+import { matterDocsDir } from '../matterDocs/matterBlobPaths'
 import matterVecMigration from './migrations/002-matter-vec'
+import matterDocumentsMigration from './migrations/003-matter-documents'
 
 /** Default ceiling on simultaneously-open matter connections (LRU-evicted). */
 const DEFAULT_MAX_OPEN_CONNECTIONS = 8
@@ -89,6 +91,9 @@ export class MatterService {
     for (const path of matterFilePaths(this.userDataDir, matterId)) {
       rmSync(path, { force: true })
     }
+    // Also remove the matter's encrypted document blobs (TASK-021): the whole
+    // matter — DB, sidecars, and original uploads — must leave no trace on disk.
+    rmSync(matterDocsDir(this.userDataDir, matterId), { recursive: true, force: true })
     this.registry.delete(matterId)
     return { matterId, auditNotice: MATTER_DELETE_AUDIT_NOTICE }
   }
@@ -109,7 +114,7 @@ export class MatterService {
         rawKey: subkey,
         loadVectorExtension: true,
       })
-      runMigrations(db, [matterVecMigration])
+      runMigrations(db, [matterVecMigration, matterDocumentsMigration])
       return db
     } finally {
       // The subkey has been applied to the connection; scrub the transient copy

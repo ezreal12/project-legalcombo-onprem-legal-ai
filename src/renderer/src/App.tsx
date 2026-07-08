@@ -3,6 +3,7 @@ import { DisclaimerGate } from './components/DisclaimerGate'
 import { DisclaimerBanner } from './components/DisclaimerBanner'
 import { HardwareDetectionStep } from './components/HardwareDetectionStep'
 import { CorpusDownloadStep } from './components/CorpusDownloadStep'
+import { MatterWorkspace } from './components/MatterWorkspace'
 import { ReportProblem } from './components/ReportProblem'
 import { RecoverySetup } from './components/RecoverySetup'
 import { DisasterRecovery } from './components/DisasterRecovery'
@@ -30,6 +31,9 @@ export function App(): JSX.Element {
           {/* Standalone install steps. TASK-027 will lift these into the DR-008 wizard sequence. */}
           <HardwareDetectionStep />
           <CorpusDownloadStep />
+          {/* Matter document upload (TASK-021). Minimal matter selection here; the
+              full matter-management UI is TASK-022. */}
+          <MatterWorkspace />
         </main>
         {/* Report-a-problem lives inside the acknowledged app shell, not on the first-run
             gate: the disclaimer screen must expose only its single acknowledge control

@@ -23,6 +23,10 @@ import {
   CORPUS_PROGRESS_CHANNEL,
   type CorpusProgress,
 } from '../shared/corpusIpcChannels'
+import {
+  MATTER_DOC_UPLOAD_CHANNEL,
+  MATTER_DOC_LIST_CHANNEL,
+} from '../shared/matterDocumentIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -65,5 +69,12 @@ contextBridge.exposeInMainWorld('appShell', {
       ipcRenderer.on(CORPUS_PROGRESS_CHANNEL, handler)
       return () => ipcRenderer.removeListener(CORPUS_PROGRESS_CHANNEL, handler)
     },
+  },
+  matterDoc: {
+    // Uploads are processed entirely locally in the main process (TASK-021):
+    // parse → encrypt → index. The renderer only ships the file bytes over IPC.
+    upload: (input: { matterId: string; filename: string; bytes: ArrayBuffer }) =>
+      ipcRenderer.invoke(MATTER_DOC_UPLOAD_CHANNEL, input),
+    list: (matterId: string) => ipcRenderer.invoke(MATTER_DOC_LIST_CHANNEL, matterId),
   },
 })
