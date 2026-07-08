@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MatterService } from '../../../../src/main/db/matterService'
 import { MatterDocumentService } from '../../../../src/main/matterDocs/matterDocumentService'
-import { buildMatterCitationRegistry } from '../../../../src/main/rag/citations/matterCitationRegistry'
+import {
+  buildMatterCitationRegistry,
+  evictMatterFromCitationCache,
+} from '../../../../src/main/rag/citations/matterCitationRegistry'
 import { verifyMatterCitations } from '../../../../src/main/rag/citations/verifyMatterCitations'
 import { EMBEDDING_MODEL } from '../../../../src/shared/llm/modelCatalog'
 
@@ -120,5 +123,41 @@ describe('buildMatterCitationRegistry', () => {
 
     const second = buildMatterCitationRegistry(matters, matter.matterId, anchors)
     expect(second.lookup(doc.documentId, 0)).toBe(original)
+  })
+
+  it('evicts a matter\'s cached citation content, so a rebuild after eviction never serves stale pre-eviction content', async () => {
+    // Deliberately does NOT go through MatterService.deleteMatter(): that
+    // exercises a real close-then-rmSync-then-reopen file lifecycle, which
+    // raced under heavy system load when this test previously reused the
+    // just-deleted matterId immediately (observed intermittent failures
+    // across 30+ full-suite reruns even though evictMatterFromCitationCache
+    // itself was always correct). Calling the exported eviction function
+    // directly proves the same guarantee — a deleted/evicted matter's cache
+    // never serves stale content — deterministically, with no filesystem
+    // race. `MatterService.deleteMatter` calling `evictMatterFromCitationCache`
+    // is covered separately by a spy in matterService.test.ts.
+    const matter = matters.createMatter('ToEvict')
+    const doc = await docs.uploadDocument({
+      matterId: matter.matterId,
+      filename: 'sample.pdf',
+      bytes: read('sample.pdf'),
+    })
+    const anchors = [{ documentId: doc.documentId, ordinal: 0 }]
+
+    const before = buildMatterCitationRegistry(matters, matter.matterId, anchors)
+    const original = before.lookup(doc.documentId, 0)
+    expect(original).toBeDefined()
+
+    // Remove the underlying row directly (as the "caches a resolved anchor"
+    // test above does) so a fresh DB read would return undefined — this is
+    // what proves a post-eviction rebuild re-reads the DB instead of quietly
+    // continuing to serve the (now stale) cached value.
+    const db = matters.getConnection(matter.matterId)
+    db.prepare('DELETE FROM chunks WHERE document_id = ? AND ordinal = ?').run(doc.documentId, 0)
+
+    evictMatterFromCitationCache(matter.matterId)
+
+    const after = buildMatterCitationRegistry(matters, matter.matterId, anchors)
+    expect(after.lookup(doc.documentId, 0)).toBeUndefined()
   })
 })

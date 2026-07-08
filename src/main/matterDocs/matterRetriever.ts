@@ -15,6 +15,7 @@
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { assertSafeMatterId } from '../db/matterPaths'
 import type { MatterConnectionSource, DocumentEmbedder } from './matterDocumentService'
+import { reciprocalRankFuse } from '../rag/search/rrf'
 
 export interface MatterSearchHit {
   documentId: string
@@ -29,15 +30,19 @@ export interface MatterSearchHit {
 export interface MatterRetrieverDeps {
   matterService: MatterConnectionSource
   embedder: DocumentEmbedder
+  /** TASK-005/DR-009: sink for a bm25-leg failure, e.g. `(event) =>
+   *  errorLogger.log(event, 'main')`. Optional so existing callers/tests keep
+   *  working (mirrors `createLlmService`'s `onChildLog`) — without it, a bm25
+   *  leg failure is degraded-past silently rather than reaching the local
+   *  error log. Never a raw `console.error`: this is a matter-handling
+   *  module, and record.ts's `toLogRecord` doc comment forbids interpolating
+   *  the FTS5 driver's raw error message/stack here, since a MATCH syntax
+   *  error can echo a fragment of the user's matter-scoped query text. */
+  onError?: (event: unknown) => void
 }
 
 /** Default number of nearest chunks returned. */
 const DEFAULT_K = 5
-
-/** Standard RRF damping constant, matching combinedRetriever's own choice
- *  (Cormack et al. 2009 canonical default) — a hit at rank `r` (0-based)
- *  contributes `1 / (RRF_K + r)` from each leg it appears in. */
-const RRF_K = 60
 
 interface ChunkRow {
   chunkId: number
@@ -104,41 +109,46 @@ export class MatterRetriever {
            LIMIT ${limit}`,
         )
         .all(match) as ChunkRow[]
-    } catch {
+    } catch (err) {
       // FTS5 MATCH syntax errors on some tokens (e.g. a lone punctuation-only
-      // query) — degrade to vector-only rather than fail the whole search.
+      // query) — degrade to vector-only rather than fail the whole search, but
+      // log it: this catch is broad enough to also swallow a genuine defect
+      // (corrupted FTS index, missing table, driver error), which must not
+      // vanish silently. Routed through `onError` (DR-009's ErrorLogger), never
+      // `console.error` — see the `MatterRetrieverDeps.onError` doc comment.
+      // The event carries a fixed message plus the driver's bounded `code`
+      // enum (e.g. 'SQLITE_ERROR') only — never `err.message`/`err.stack`
+      // verbatim, since a MATCH syntax error can echo a fragment of the raw
+      // query text and this is a matter-handling module.
+      this.deps.onError?.({ level: 'error', message: `matterRetriever: bm25 leg failed (${errorCode(err)}); falling back to vector-only` })
       return []
     }
   }
 }
 
+/** The driver's bounded error-code enum (e.g. `SQLITE_ERROR`) if present,
+ *  else `'unknown'` — safe to log verbatim, unlike `err.message`/`err.stack`,
+ *  which can echo a fragment of the raw query text on a MATCH syntax error. */
+function errorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : 'unknown'
+}
+
 /**
  * Reciprocal-rank-fuse the dense and lexical leg into one ordered list,
- * deduplicated by chunk id, then map to the public {@link MatterSearchHit}
- * shape with a pseudo-distance that round-trips the fused score (so
- * `matterSourceRetriever`'s `score = 1/(1+distance)` recovers it exactly).
+ * deduplicated by chunk id (see the shared {@link reciprocalRankFuse}), then
+ * map to the public {@link MatterSearchHit} shape with a pseudo-distance that
+ * round-trips the fused score (so `matterSourceRetriever`'s
+ * `score = 1/(1+distance)` recovers it exactly).
  */
 function fuseByRank(vectorLeg: ChunkRow[], bm25Leg: ChunkRow[]): MatterSearchHit[] {
-  const scoreById = new Map<number, number>()
-  const rowById = new Map<number, ChunkRow>()
-
-  for (const leg of [vectorLeg, bm25Leg]) {
-    leg.forEach((row, rank) => {
-      scoreById.set(row.chunkId, (scoreById.get(row.chunkId) ?? 0) + 1 / (RRF_K + rank))
-      if (!rowById.has(row.chunkId)) rowById.set(row.chunkId, row)
-    })
-  }
-
-  return [...rowById.values()]
-    .map((row) => {
-      const fusedScore = scoreById.get(row.chunkId) as number
-      return {
-        documentId: row.documentId,
-        ordinal: row.ordinal,
-        content: row.content,
-        distance: toDistance(fusedScore),
-      }
-    })
+  return reciprocalRankFuse([vectorLeg, bm25Leg], (row) => String(row.chunkId))
+    .map(({ item: row, score }) => ({
+      documentId: row.documentId,
+      ordinal: row.ordinal,
+      content: row.content,
+      distance: toDistance(score),
+    }))
     .sort((a, b) => a.distance - b.distance)
 }
 

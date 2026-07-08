@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,5 +112,57 @@ describe('MatterRetriever.search', () => {
 
     const hits = await retriever.search(matter.matterId, 'widget pricing dispute', 2)
     expect(hits[0].documentId).toBe('docB')
+  })
+
+  it('routes a bm25 leg failure through the injected error sink (DR-009/ErrorLogger), never console.error, so a real defect (not just an FTS5 syntax error) is not hidden forever', async () => {
+    const matter = matters.createMatter('BrokenFts')
+    const db = matters.getConnection(matter.matterId)
+    // Break the FTS5 leg for a reason other than a MATCH syntax error (a real
+    // defect the broad catch would otherwise hide with zero trace).
+    db.exec('DROP TABLE chunk_text')
+
+    const onError = vi.fn()
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const embedder = keywordEmbedder()
+    const sinkedRetriever = new MatterRetriever({ matterService: matters, embedder, onError })
+    try {
+      const hits = await sinkedRetriever.search(matter.matterId, 'plaintiff')
+      expect(hits).toEqual([]) // still degrades to (empty) vector-only results
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(consoleSpy).not.toHaveBeenCalled()
+    } finally {
+      consoleSpy.mockRestore()
+    }
+  })
+
+  it('never echoes the caught FTS5 error text into the error-sink event, per record.ts\'s "never interpolate query text ... in matter-handling modules" rule', async () => {
+    const matter = matters.createMatter('BrokenFts2')
+    const db = matters.getConnection(matter.matterId)
+    // "no such table" is the underlying driver message this defect throws;
+    // asserting it never reaches the sink guards against a raw err.message
+    // (which, for a MATCH syntax error, can echo a fragment of the user's
+    // matter-scoped query) ever being passed through.
+    db.exec('DROP TABLE chunk_text')
+
+    const onError = vi.fn()
+    const embedder = keywordEmbedder()
+    const sinkedRetriever = new MatterRetriever({ matterService: matters, embedder, onError })
+
+    await sinkedRetriever.search(matter.matterId, 'plaintiff')
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    const event = onError.mock.calls[0]?.[0] as { message?: string; stack?: unknown }
+    expect(event.message).toBeDefined()
+    expect(event.message).not.toMatch(/no such table/i)
+    expect(event.stack).toBeUndefined()
+  })
+
+  it('search() still works with no onError sink configured (optional dep, matches createLlmService\'s onChildLog precedent)', async () => {
+    const matter = matters.createMatter('BrokenFtsNoSink')
+    const db = matters.getConnection(matter.matterId)
+    db.exec('DROP TABLE chunk_text')
+
+    // No onError passed — must not throw despite the bm25 leg failing.
+    await expect(retriever.search(matter.matterId, 'plaintiff')).resolves.toEqual([])
   })
 })

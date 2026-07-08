@@ -113,3 +113,19 @@ function cacheSet(matterId: string, anchor: MatterCitationAnchor, content: strin
   }
   chunkContentCache.set(key, content)
 }
+
+/**
+ * Remove every cached chunk (across all documents/anchors) belonging to
+ * `matterId` from the process-wide {@link chunkContentCache}.
+ *
+ * Must be called whenever a matter is deleted (see `MatterService.deleteMatter`)
+ * — otherwise a deleted matter's plaintext chunk content keeps living in
+ * process memory, contradicting PRD-MTR-REQ-003/004's "complete removal"
+ * guarantee, since the cache is only ever pruned by unrelated LRU pressure.
+ */
+export function evictMatterFromCitationCache(matterId: string): void {
+  const prefix = `${matterId}:`
+  for (const key of chunkContentCache.keys()) {
+    if (key.startsWith(prefix)) chunkContentCache.delete(key)
+  }
+}

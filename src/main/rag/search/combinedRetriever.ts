@@ -17,11 +17,7 @@
 
 import type { HybridSearchOptions, RetrievalHit, Retriever } from '../../../shared/rag/retrieval'
 import type { HitLookup } from '../../../shared/rag/search'
-
-/** Standard RRF damping constant — a hit at rank `r` (0-based) contributes
- *  `1 / (RRF_K + r)`. Larger K flattens the rank curve. 60 is the canonical
- *  default (Cormack et al. 2009), matching the corpus binding's own RRF. */
-const RRF_K = 60
+import { reciprocalRankFuse } from './rrf'
 
 export interface CombinedRetrieverOptions {
   /** The public corpus retriever (TASK-010), also used as the parent lookup. */
@@ -54,24 +50,14 @@ export function combinedRetriever(options: CombinedRetrieverOptions): Retriever 
 }
 
 /**
- * Reciprocal-rank-fuse several ranked hit lists into one, deduplicated by id.
- * A hit's fused score sums `1/(RRF_K + rank)` across every list it appears in;
- * the winning list's hit object is kept (first-seen), with its `score` replaced
- * by the fused value so downstream confidence normalization reflects the merged
- * ranking. Output is sorted by fused score descending.
+ * Reciprocal-rank-fuse several ranked hit lists into one, deduplicated by id
+ * (see the shared {@link reciprocalRankFuse}). The winning list's hit object
+ * is kept (first-seen), with its `score` replaced by the fused value so
+ * downstream confidence normalization reflects the merged ranking. Output is
+ * sorted by fused score descending.
  */
 function fuseByRank(lists: RetrievalHit[][]): RetrievalHit[] {
-  const scoreById = new Map<string, number>()
-  const hitById = new Map<string, RetrievalHit>()
-
-  for (const list of lists) {
-    list.forEach((hit, rank) => {
-      scoreById.set(hit.id, (scoreById.get(hit.id) ?? 0) + 1 / (RRF_K + rank))
-      if (!hitById.has(hit.id)) hitById.set(hit.id, hit)
-    })
-  }
-
-  return [...hitById.values()]
-    .map((hit) => ({ ...hit, score: scoreById.get(hit.id) as number }))
+  return reciprocalRankFuse(lists, (hit) => hit.id)
+    .map(({ item: hit, score }) => ({ ...hit, score }))
     .sort((a, b) => b.score - a.score)
 }
