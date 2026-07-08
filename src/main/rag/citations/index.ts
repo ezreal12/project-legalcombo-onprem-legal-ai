@@ -1,0 +1,18 @@
+// Citation verification layer (TASK-015). Mechanically checks the citations an
+// LLM answer claims against the local corpus index and scrubs the ones that do
+// not exist — with ZERO LLM calls (PRD-RSCH-REQ-004, DR-003).
+
+export { buildCitationRegistry } from './citationRegistry'
+export { parseCitations } from './parseCitations'
+export { verifyCitations } from './verifyCitations'
+export { normalizeReporter, normalizeCaseName, normalizeStatuteKey } from './normalize'
+export type {
+  CitationKind,
+  ParsedCitation,
+  ReporterCitation,
+  CaseNameCitation,
+  StatuteCitation,
+  RemovedCitation,
+  CitationVerificationResult,
+  CitationRegistry,
+} from '../../../shared/rag/citationVerification'
