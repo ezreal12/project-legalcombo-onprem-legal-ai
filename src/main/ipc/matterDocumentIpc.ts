@@ -8,6 +8,16 @@ import {
 
 export { MATTER_DOC_UPLOAD_CHANNEL, MATTER_DOC_LIST_CHANNEL }
 
+/**
+ * Hard byte-length ceiling enforced at the IPC boundary, before any parsing or
+ * buffering work happens. Untrusted PDF/DOCX bytes are otherwise unbounded:
+ * pdfjs-dist walks an arbitrary page count and mammoth unzips DOCX with no
+ * decompressed-size ceiling, so a pathological/zip-bomb-style upload could
+ * exhaust main-process memory (CWE-400 Uncontrolled Resource Consumption).
+ * 100MB comfortably covers real legal filings while blocking pathological ones.
+ */
+export const MATTER_DOC_MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
 /** The subset of {@link MatterDocumentService} the IPC layer depends on. */
 export interface MatterDocumentServiceLike {
   uploadDocument(input: UploadDocumentInput): Promise<MatterDocumentRecord>
@@ -37,6 +47,11 @@ export function registerMatterDocumentIpc(
     if (typeof filename !== 'string') throw new Error('document upload requires a string filename')
     const buffer = toBuffer(bytes)
     if (!buffer) throw new Error('document upload requires binary bytes (ArrayBuffer/Uint8Array)')
+    if (buffer.length > MATTER_DOC_MAX_UPLOAD_BYTES) {
+      throw new Error(
+        `document upload is too large: ${buffer.length} bytes exceeds the ${MATTER_DOC_MAX_UPLOAD_BYTES}-byte size cap`,
+      )
+    }
     return service.uploadDocument({ matterId, filename, bytes: buffer })
   })
 

@@ -4,6 +4,27 @@ import { DEK_BYTE_LENGTH } from '../../../src/main/crypto/dek'
 
 const dek = Buffer.alloc(DEK_BYTE_LENGTH, 0xab)
 
+describe('derived key regression vectors (must not change under refactor)', () => {
+  // Golden vectors captured from the current HKDF-SHA256 derivation (empty salt,
+  // 'matter:'/'matter-doc-blob:' info labels). deriveMatterKey and
+  // deriveMatterBlobKey share their guard+HKDF logic internally — this pins the
+  // exact output bytes so that dedup refactor can never silently change either
+  // derived key (which would make existing encrypted matter DBs/blobs unreadable).
+  it('deriveMatterKey produces the pinned byte sequence for a known DEK/matterId', () => {
+    const key = deriveMatterKey(dek, 'matter-1')
+    expect(key.toString('hex')).toBe(
+      '08945650768bcc14ac5fdae421209cb49eb96911ab6a88690c05b391e8a5f7a0',
+    )
+  })
+
+  it('deriveMatterBlobKey produces the pinned byte sequence for a known DEK/matterId', () => {
+    const key = deriveMatterBlobKey(dek, 'matter-1')
+    expect(key.toString('hex')).toBe(
+      'a3ded6a5060e450da72e89745f9410d5af3d3304ec8da18346bc17636eda75e0',
+    )
+  })
+})
+
 describe('deriveMatterKey', () => {
   it('returns a 32-byte key suitable as a SQLCipher RAW key', () => {
     const key = deriveMatterKey(dek, 'matter-1')

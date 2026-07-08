@@ -7,7 +7,8 @@
 // encrypted sqlite-vec file (AC#3 isolation). No network primitives are used
 // (enforced by tests/unit/matterDocs/noNetwork.test.ts).
 
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import type { MatterDocumentRecord } from '../../shared/matterDocs/matterDocument'
@@ -88,8 +89,10 @@ export class MatterDocumentService {
     } finally {
       blobKey.fill(0)
     }
-    mkdirSync(matterDocsDir(this.userDataDir, input.matterId), { recursive: true })
-    writeFileSync(blobPath, ciphertext)
+    // Async fs I/O: writeFileSync/mkdirSync would block the whole Electron main
+    // process (and therefore all IPC/UI) for the duration of the write.
+    await mkdir(matterDocsDir(this.userDataDir, input.matterId), { recursive: true })
+    await writeFile(blobPath, ciphertext)
 
     const createdAt = new Date().toISOString()
     const db = this.matterService.getConnection(input.matterId)

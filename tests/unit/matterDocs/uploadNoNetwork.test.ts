@@ -48,6 +48,10 @@ beforeEach(() => {
     vi.spyOn(tls, 'connect'),
     vi.spyOn(dns, 'lookup'),
     vi.spyOn(dns.promises, 'lookup'),
+    // pdfjs-dist is documented to fetch missing cMap/standard-font resources over
+    // the network unless explicitly disabled/offline-configured — a global fetch
+    // call would not be caught by any of the socket/DNS spies above.
+    vi.spyOn(globalThis, 'fetch'),
   ] as unknown as Array<{ mock: { calls: unknown[] } }>
 })
 

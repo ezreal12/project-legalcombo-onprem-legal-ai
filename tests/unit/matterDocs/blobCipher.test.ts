@@ -1,6 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { randomBytes } from 'node:crypto'
-import { encryptBlob, decryptBlob, BLOB_CHUNK_SIZE } from '../../../src/main/matterDocs/blobCipher'
+import {
+  encryptBlob,
+  decryptBlob,
+  BLOB_CHUNK_SIZE,
+  YIELD_EVERY_N_FRAMES,
+} from '../../../src/main/matterDocs/blobCipher'
 
 const key = Buffer.alloc(32, 0x11)
 
@@ -58,5 +63,31 @@ describe('blobCipher (libsodium crypto_secretstream)', () => {
     // Drop the trailing frame so the FINAL tag never arrives.
     const truncated = ciphertext.subarray(0, ciphertext.length - BLOB_CHUNK_SIZE)
     await expect(decryptBlob(truncated, key)).rejects.toThrow()
+  })
+
+  it('yields the event loop periodically while encrypting a large blob (keeps main process responsive)', async () => {
+    const setImmediateSpy = vi.spyOn(global, 'setImmediate')
+    // Enough frames to cross the yield threshold at least twice.
+    const plaintext = randomBytes(BLOB_CHUNK_SIZE * YIELD_EVERY_N_FRAMES * 2 + 1)
+    await encryptBlob(plaintext, key)
+    expect(setImmediateSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    setImmediateSpy.mockRestore()
+  })
+
+  it('yields the event loop periodically while decrypting a large blob (keeps main process responsive)', async () => {
+    const plaintext = randomBytes(BLOB_CHUNK_SIZE * YIELD_EVERY_N_FRAMES * 2 + 1)
+    const ciphertext = await encryptBlob(plaintext, key)
+
+    const setImmediateSpy = vi.spyOn(global, 'setImmediate')
+    await decryptBlob(ciphertext, key)
+    expect(setImmediateSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    setImmediateSpy.mockRestore()
+  })
+
+  it('does not yield for a small single-frame blob (no unnecessary overhead)', async () => {
+    const setImmediateSpy = vi.spyOn(global, 'setImmediate')
+    await encryptBlob(Buffer.from('small', 'utf8'), key)
+    expect(setImmediateSpy).not.toHaveBeenCalled()
+    setImmediateSpy.mockRestore()
   })
 })

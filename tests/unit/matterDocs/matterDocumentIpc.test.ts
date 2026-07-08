@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   registerMatterDocumentIpc,
+  MATTER_DOC_MAX_UPLOAD_BYTES,
   type MatterDocumentServiceLike,
 } from '../../../src/main/ipc/matterDocumentIpc'
 import {
@@ -95,6 +96,21 @@ describe('registerMatterDocumentIpc', () => {
     await expect(
       ipc.invoke(MATTER_DOC_UPLOAD_CHANNEL, { matterId: 'm1', filename: 'x.pdf', bytes: 'not binary' }),
     ).rejects.toThrow(/bytes/i)
+  })
+
+  it('rejects an upload larger than the size cap before touching the service (CWE-400 guard)', async () => {
+    const oversized = new Uint8Array(MATTER_DOC_MAX_UPLOAD_BYTES + 1)
+    await expect(
+      ipc.invoke(MATTER_DOC_UPLOAD_CHANNEL, { matterId: 'm1', filename: 'huge.pdf', bytes: oversized }),
+    ).rejects.toThrow(/too large|size/i)
+    expect(service.uploadDocument).not.toHaveBeenCalled()
+  })
+
+  it('accepts an upload exactly at the size cap', async () => {
+    const atCap = new Uint8Array(MATTER_DOC_MAX_UPLOAD_BYTES)
+    await expect(
+      ipc.invoke(MATTER_DOC_UPLOAD_CHANNEL, { matterId: 'm1', filename: 'max.pdf', bytes: atCap }),
+    ).resolves.toEqual(RECORD)
   })
 
   it('forwards a valid list request', async () => {

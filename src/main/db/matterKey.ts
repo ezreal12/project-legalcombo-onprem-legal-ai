@@ -10,6 +10,33 @@ import { DEK_BYTE_LENGTH } from '../crypto/dek'
 const MATTER_KEY_SALT = Buffer.alloc(0)
 
 /**
+ * Shared guard + HKDF-SHA256 derivation behind {@link deriveMatterKey} and
+ * {@link deriveMatterBlobKey}. `purpose` becomes the HKDF `info` label prefix
+ * (domain separation); `errorLabel`/`fnName` only affect error message wording,
+ * preserved verbatim per caller so existing error-message assertions keep passing.
+ */
+function deriveSubkey(
+  dek: Buffer,
+  matterId: string,
+  purpose: string,
+  errorLabel: string,
+  fnName: string,
+): Buffer {
+  if (dek.length !== DEK_BYTE_LENGTH) {
+    throw new Error(
+      `${errorLabel} derivation requires a ${DEK_BYTE_LENGTH}-byte (256-bit) DEK, got ${dek.length}`,
+    )
+  }
+  if (matterId.length === 0) {
+    throw new Error(`${fnName} requires a non-empty matterId for domain separation`)
+  }
+
+  const info = Buffer.from(`${purpose}:${matterId}`, 'utf8')
+  const derived = hkdfSync('sha256', dek, MATTER_KEY_SALT, info, DEK_BYTE_LENGTH)
+  return Buffer.from(derived)
+}
+
+/**
  * Derive a per-matter SQLCipher subkey from the app DEK via HKDF-SHA256.
  *
  * Each matter's encrypted sqlite-vec file is keyed with its own subkey so a
@@ -20,18 +47,7 @@ const MATTER_KEY_SALT = Buffer.alloc(0)
  * {@link openEncryptedDatabase}.
  */
 export function deriveMatterKey(dek: Buffer, matterId: string): Buffer {
-  if (dek.length !== DEK_BYTE_LENGTH) {
-    throw new Error(
-      `matter key derivation requires a ${DEK_BYTE_LENGTH}-byte (256-bit) DEK, got ${dek.length}`,
-    )
-  }
-  if (matterId.length === 0) {
-    throw new Error('deriveMatterKey requires a non-empty matterId for domain separation')
-  }
-
-  const info = Buffer.from(`matter:${matterId}`, 'utf8')
-  const derived = hkdfSync('sha256', dek, MATTER_KEY_SALT, info, DEK_BYTE_LENGTH)
-  return Buffer.from(derived)
+  return deriveSubkey(dek, matterId, 'matter', 'matter key', 'deriveMatterKey')
 }
 
 /**
@@ -47,16 +63,5 @@ export function deriveMatterKey(dek: Buffer, matterId: string): Buffer {
  * libsodium secretstream key.
  */
 export function deriveMatterBlobKey(dek: Buffer, matterId: string): Buffer {
-  if (dek.length !== DEK_BYTE_LENGTH) {
-    throw new Error(
-      `matter blob key derivation requires a ${DEK_BYTE_LENGTH}-byte (256-bit) DEK, got ${dek.length}`,
-    )
-  }
-  if (matterId.length === 0) {
-    throw new Error('deriveMatterBlobKey requires a non-empty matterId for domain separation')
-  }
-
-  const info = Buffer.from(`matter-doc-blob:${matterId}`, 'utf8')
-  const derived = hkdfSync('sha256', dek, MATTER_KEY_SALT, info, DEK_BYTE_LENGTH)
-  return Buffer.from(derived)
+  return deriveSubkey(dek, matterId, 'matter-doc-blob', 'matter blob key', 'deriveMatterBlobKey')
 }

@@ -32,7 +32,7 @@
 }
 
 .select {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   min-width: 14rem;
   padding: 0.4rem 0.6rem;
   border: 1px solid #cbd5e1;
@@ -42,9 +42,14 @@
   color: #0f172a;
 }
 
+.select:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
 .createButton {
   appearance: none;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0.45rem 1.1rem;
   border: 1px solid #1d4ed8;
   border-radius: 8px;
@@ -57,6 +62,11 @@
 
 .createButton:hover {
   background: #eff6ff;
+}
+
+.createButton:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
 }
 
 .matterTitle {

@@ -16,6 +16,17 @@ import _sodium from 'libsodium-wrappers'
  *  memory bounded for large documents while staying well within libsodium limits. */
 export const BLOB_CHUNK_SIZE = 64 * 1024
 
+/** How many frames run back-to-back before yielding the event loop once. Without
+ *  this, encrypting/decrypting a large document (thousands of 64KB frames) runs
+ *  as one uninterrupted synchronous execution that blocks the Electron main
+ *  process — and therefore all IPC/UI — for the whole operation. */
+export const YIELD_EVERY_N_FRAMES = 16
+
+/** Yield control back to the event loop so other IPC/UI work can run. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
 let readyPromise: Promise<typeof _sodium> | undefined
 
 /** Resolve the initialized libsodium module (WASM init is async, done once). */
@@ -57,6 +68,7 @@ export async function encryptBlob(plaintext: Buffer, key: Buffer): Promise<Buffe
   // At least one frame is always emitted (the FINAL frame), so an empty blob is
   // still an authenticated stream rather than a bare header.
   let offset = 0
+  let framesSinceYield = 0
   do {
     const end = Math.min(offset + BLOB_CHUNK_SIZE, plaintext.length)
     const isLast = end >= plaintext.length
@@ -69,6 +81,11 @@ export async function encryptBlob(plaintext: Buffer, key: Buffer): Promise<Buffe
     )
     parts.push(writeUInt32(frame.length), Buffer.from(frame))
     offset = end
+    framesSinceYield += 1
+    if (!isLast && framesSinceYield >= YIELD_EVERY_N_FRAMES) {
+      await yieldToEventLoop()
+      framesSinceYield = 0
+    }
   } while (offset < plaintext.length)
 
   return Buffer.concat(parts)
@@ -95,6 +112,7 @@ export async function decryptBlob(ciphertext: Buffer, key: Buffer): Promise<Buff
   const out: Buffer[] = []
   let pos = HEADERBYTES
   let sawFinal = false
+  let framesSinceYield = 0
   while (pos < ciphertext.length) {
     if (pos + 4 > ciphertext.length) throw new Error('blob ciphertext frame length is truncated')
     const frameLen = ciphertext.readUInt32BE(pos)
@@ -109,6 +127,11 @@ export async function decryptBlob(ciphertext: Buffer, key: Buffer): Promise<Buff
     if (result.tag === TAG_FINAL) {
       sawFinal = true
       break
+    }
+    framesSinceYield += 1
+    if (framesSinceYield >= YIELD_EVERY_N_FRAMES) {
+      await yieldToEventLoop()
+      framesSinceYield = 0
     }
   }
 
