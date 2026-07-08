@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, basename } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
@@ -25,7 +25,6 @@ afterEach(() => {
 })
 
 function seedLog(name: string, body: string): string {
-  const { mkdirSync } = require('node:fs')
   mkdirSync(logDir, { recursive: true })
   const p = join(logDir, name)
   writeFileSync(p, body, 'utf8')
@@ -33,11 +32,11 @@ function seedLog(name: string, body: string): string {
 }
 
 describe('createReportBundle', () => {
-  it('writes a timestamped zip containing the log files and a metadata.json', () => {
+  it('writes a timestamped zip containing the log files and a metadata.json', async () => {
     const f1 = seedLog('error.log', '{"message":"live"}\n')
     const f2 = seedLog('error.log.1', '{"message":"rotated"}\n')
 
-    const { zipPath } = createReportBundle({
+    const { zipPath } = await createReportBundle({
       reportsDir,
       logFiles: [f1, f2],
       metadata,
@@ -56,22 +55,22 @@ describe('createReportBundle', () => {
     expect(meta).toMatchObject({ appVersion: '2.0.0', hardwareTier: 'top-q4' })
   })
 
-  it('still produces a zip (with metadata) when there are no log files yet', () => {
-    const { zipPath } = createReportBundle({ reportsDir, logFiles: [], metadata })
+  it('still produces a zip (with metadata) when there are no log files yet', async () => {
+    const { zipPath } = await createReportBundle({ reportsDir, logFiles: [], metadata })
     const entries = unzipSync(readFileSync(zipPath))
     expect(Object.keys(entries)).toContain('metadata.json')
   })
 
-  it('skips unreadable log paths instead of throwing', () => {
+  it('skips unreadable log paths instead of throwing', async () => {
     const good = seedLog('error.log', 'ok\n')
     const missing = join(logDir, 'error.log.9') // never created
-    const { zipPath } = createReportBundle({ reportsDir, logFiles: [good, missing], metadata })
+    const { zipPath } = await createReportBundle({ reportsDir, logFiles: [good, missing], metadata })
     const entries = unzipSync(readFileSync(zipPath))
     expect(Object.keys(entries)).toContain('error.log')
     expect(Object.keys(entries)).not.toContain('error.log.9')
   })
 
-  it('NO-NETWORK PROOF: makes zero network calls while bundling', () => {
+  it('NO-NETWORK PROOF: makes zero network calls while bundling', async () => {
     const httpSpy = vi.spyOn(http, 'request')
     const httpsSpy = vi.spyOn(https, 'request')
     const netConnectSpy = vi.spyOn(net, 'connect')
@@ -82,7 +81,7 @@ describe('createReportBundle', () => {
 
     try {
       const f1 = seedLog('error.log', '{"message":"x"}\n')
-      createReportBundle({ reportsDir, logFiles: [f1], metadata })
+      await createReportBundle({ reportsDir, logFiles: [f1], metadata })
 
       expect(httpSpy).not.toHaveBeenCalled()
       expect(httpsSpy).not.toHaveBeenCalled()
@@ -96,5 +95,21 @@ describe('createReportBundle', () => {
       netConnectSpy.mockRestore()
       netCreateSpy.mockRestore()
     }
+  })
+
+  it('does not block the event loop synchronously — a timer fires while the bundle is being built', async () => {
+    // Regression guard for the perf finding: createReportBundle must yield to the
+    // event loop (real async I/O) rather than doing all work synchronously before
+    // the returned promise's microtask queue is ever given a chance to run.
+    const f1 = seedLog('error.log', '{"message":"x"}\n'.repeat(1000))
+    let timerFired = false
+    const timer = setTimeout(() => {
+      timerFired = true
+    }, 0)
+
+    await createReportBundle({ reportsDir, logFiles: [f1], metadata })
+
+    expect(timerFired).toBe(true)
+    clearTimeout(timer)
   })
 })

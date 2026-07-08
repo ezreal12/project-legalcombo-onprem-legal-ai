@@ -150,6 +150,47 @@ describe('LlmService streaming and correlation', () => {
   })
 })
 
+describe('LlmService utility-process error forwarding (TASK-005)', () => {
+  it('threads the injected onChildLog sink through to createTransport so utility-process errors reach the logger', () => {
+    const transport = new FakeTransport()
+    const onChildLog = vi.fn()
+    let receivedSink: ((event: unknown) => void) | undefined
+    const service = new LlmService({
+      createTransport: (sink) => {
+        receivedSink = sink
+        return transport
+      },
+      readMemoryInfo: () => AMPLE,
+      detectCpuFeatures: () => AVX2,
+      modelsDir: '/models',
+      onChildLog,
+    })
+
+    // Any call that lazily creates the transport should have received the sink.
+    void service.load()
+
+    expect(receivedSink).toBe(onChildLog)
+  })
+
+  it('leaves the sink undefined when the caller does not inject one (transport factory still fakeable with zero args)', () => {
+    const transport = new FakeTransport()
+    let receivedSink: ((event: unknown) => void) | undefined = () => {}
+    const service = new LlmService({
+      createTransport: (sink) => {
+        receivedSink = sink
+        return transport
+      },
+      readMemoryInfo: () => AMPLE,
+      detectCpuFeatures: () => AVX2,
+      modelsDir: '/models',
+    })
+
+    void service.load()
+
+    expect(receivedSink).toBeUndefined()
+  })
+})
+
 describe('LlmService transport disconnect handling', () => {
   it('rejects every in-flight request with ENGINE_DISCONNECTED when the transport closes', async () => {
     const { service, transport } = setup(AMPLE)

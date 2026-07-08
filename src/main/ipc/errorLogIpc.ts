@@ -20,16 +20,20 @@ export interface ReportResult {
 export interface ErrorLogIpcDeps {
   /** Whitelist + append a renderer-forwarded error event. */
   readonly logRendererError: (event: unknown) => void
-  /** Build the report bundle; returns the written zip path. May throw on IO failure. */
-  readonly createReport: () => { zipPath: string }
+  /**
+   * Build the report bundle; resolves with the written zip path. Async (TASK-005 perf
+   * fix) so the multi-megabyte read/compress/write does not block the main-process
+   * event loop; may reject on IO failure.
+   */
+  readonly createReport: () => Promise<{ zipPath: string }>
   /** Reveal the produced file in the OS file manager (e.g. shell.showItemInFolder). */
   readonly revealFile: (path: string) => void
 }
 
 /** Pure outcome logic: build → reveal → {ok}, or trap the failure into {ok:false,error}. */
-export function createReportAndReveal(deps: ErrorLogIpcDeps): ReportResult {
+export async function createReportAndReveal(deps: ErrorLogIpcDeps): Promise<ReportResult> {
   try {
-    const { zipPath } = deps.createReport()
+    const { zipPath } = await deps.createReport()
     deps.revealFile(zipPath)
     return { ok: true }
   } catch (err) {
@@ -42,5 +46,5 @@ export function registerErrorLogIpc(deps: ErrorLogIpcDeps): void {
   ipcMain.on(ERROR_LOG_RENDERER_CHANNEL, (_event, payload: unknown) => {
     deps.logRendererError(payload)
   })
-  ipcMain.handle(REPORT_CREATE_CHANNEL, (): ReportResult => createReportAndReveal(deps))
+  ipcMain.handle(REPORT_CREATE_CHANNEL, (): Promise<ReportResult> => createReportAndReveal(deps))
 }

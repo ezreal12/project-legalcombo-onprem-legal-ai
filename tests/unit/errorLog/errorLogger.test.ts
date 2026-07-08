@@ -109,4 +109,33 @@ describe('ErrorLogger', () => {
     expect(files.length).toBeGreaterThanOrEqual(2)
     for (const f of files) expect(existsSync(f)).toBe(true)
   })
+
+  it('PERF/DOS GUARD: rate-limits a burst so a runaway error loop cannot flood synchronous disk IO', () => {
+    // Fixed clock: simulate 200 log() calls arriving within the same instant (a crash
+    // loop / buggy renderer throwing in a tight loop), well beyond any reasonable burst.
+    const logger = newLogger({ now: () => new Date('2026-07-08T12:00:00.000Z'), maxLogsPerWindow: 20 })
+
+    for (let i = 0; i < 200; i += 1) {
+      logger.log({ message: `burst-${i}` }, 'main')
+    }
+
+    const lines = readFileSync(logPath(), 'utf8').trim().split('\n')
+    expect(lines.length).toBe(20)
+  })
+
+  it('resumes logging once the rate-limit window has passed', () => {
+    let now = new Date('2026-07-08T12:00:00.000Z')
+    const logger = newLogger({ now: () => now, maxLogsPerWindow: 5, rateLimitWindowMs: 1000 })
+
+    for (let i = 0; i < 10; i += 1) logger.log({ message: `first-window-${i}` }, 'main')
+    expect(readFileSync(logPath(), 'utf8').trim().split('\n')).toHaveLength(5)
+
+    // Advance well past the window so the limiter resets.
+    now = new Date('2026-07-08T12:00:02.000Z')
+    logger.log({ message: 'after-window' }, 'main')
+
+    const lines = readFileSync(logPath(), 'utf8').trim().split('\n')
+    expect(lines).toHaveLength(6)
+    expect(JSON.parse(lines[5]).message).toBe('after-window')
+  })
 })

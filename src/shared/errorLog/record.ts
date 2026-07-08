@@ -76,6 +76,17 @@ function truncateToBytes(value: string, maxBytes: number): string {
  * Build a fresh {@link LogRecord} from an untrusted event plus trusted context.
  * Reads ONLY `level`, `message`, `stack` off the event — every other event key
  * (queryText, responseText, matterId, userId, …) is ignored by construction.
+ *
+ * SCOPE OF THIS GUARANTEE (read before touching call sites): the whitelist operates at
+ * the KEY level only. It does NOT inspect or scrub the CONTENT of `message`/`stack` (only
+ * truncates it, see {@link MESSAGE_MAX_BYTES}/{@link STACK_MAX_BYTES}). If any call site
+ * throws `new Error(`...${queryText}...`)` or similarly interpolates query/response/matter
+ * data into a thrown Error's message, that string IS a legitimate `.message` and WILL be
+ * written to the plaintext error.log verbatim — this function cannot detect or block that.
+ * NEVER interpolate query text, LLM response text, matter/case IDs, or other user data
+ * into a thrown Error's message or stack anywhere in the app (especially the LLM and
+ * matter-handling modules) — construct a generic message and, if needed, pass identifiers
+ * through a separate, non-logged channel instead.
  */
 export function toLogRecord(event: unknown, trusted: TrustedContext): LogRecord {
   const e = asObject(event)

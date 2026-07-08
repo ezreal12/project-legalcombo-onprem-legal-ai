@@ -1,9 +1,9 @@
-import { useState, type JSX } from 'react'
+import { useReducer, type JSX } from 'react'
+import { REPORT_BUTTON_LABEL, reportStatusMessage } from '../../../shared/errorLog/reportText'
 import {
-  REPORT_BUTTON_LABEL,
-  reportStatusMessage,
-  type ReportStatus,
-} from '../../../shared/errorLog/reportText'
+  INITIAL_REPORT_PROBLEM_STATE,
+  reportProblemReducer,
+} from '../../../shared/errorLog/reportProblemState'
 import styles from './ReportProblem.module.css'
 
 /**
@@ -16,26 +16,26 @@ import styles from './ReportProblem.module.css'
  * / failure are announced via an `aria-live="polite"` status region. The button is not
  * disabled while working (that would steal focus and drop the announcement); re-entry is
  * guarded in code and signalled with `aria-busy`.
+ *
+ * The idle -> working -> success/error transitions (and the re-entry guard) live in the
+ * pure {@link reportProblemReducer} so they are unit-testable without a DOM — see
+ * tests/unit/errorLog/reportProblemState.test.ts.
  */
 export function ReportProblem(): JSX.Element {
-  const [status, setStatus] = useState<ReportStatus>('idle')
-  const [error, setError] = useState<string | undefined>(undefined)
+  const [state, dispatch] = useReducer(reportProblemReducer, INITIAL_REPORT_PROBLEM_STATE)
 
   async function handleClick(): Promise<void> {
-    if (status === 'working') return
-    setStatus('working')
-    setError(undefined)
+    if (state.status === 'working') return
+    dispatch({ type: 'click' })
     try {
       const outcome = await window.appShell.errorLog.createReport()
       if (outcome.ok) {
-        setStatus('success')
+        dispatch({ type: 'succeeded' })
       } else {
-        setError(outcome.error)
-        setStatus('error')
+        dispatch({ type: 'failed', error: outcome.error })
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setStatus('error')
+      dispatch({ type: 'failed', error: err instanceof Error ? err.message : String(err) })
     }
   }
 
@@ -48,7 +48,7 @@ export function ReportProblem(): JSX.Element {
         type="button"
         className={styles.button}
         onClick={() => void handleClick()}
-        aria-busy={status === 'working'}
+        aria-busy={state.status === 'working'}
         data-testid="report-problem-button"
       >
         {REPORT_BUTTON_LABEL}
@@ -56,10 +56,10 @@ export function ReportProblem(): JSX.Element {
       <span
         role="status"
         aria-live="polite"
-        className={`${styles.status} ${status === 'error' ? styles.statusError : ''}`.trim()}
+        className={`${styles.status} ${state.status === 'error' ? styles.statusError : ''}`.trim()}
         data-testid="report-problem-status"
       >
-        {reportStatusMessage(status, error)}
+        {reportStatusMessage(state.status, state.error)}
       </span>
     </div>
   )

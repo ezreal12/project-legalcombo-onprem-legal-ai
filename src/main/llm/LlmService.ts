@@ -26,11 +26,19 @@ import { resolveBuildTarget, type CpuFeatures } from '../../shared/llm/cpuFeatur
 import { resolveEmbeddingModelPath, resolveModelPath } from '../../shared/llm/modelCatalog'
 
 export interface LlmServiceDeps {
-  createTransport: () => Transport
+  /**
+   * TASK-005: the transport factory accepts an optional sink for errors the utility
+   * process forwards over its plain message channel (see childErrorRouting.ts). It is
+   * threaded straight through from {@link LlmServiceDeps.onChildLog} so a real transport
+   * (createLlmTransport) can route utility-process crashes to the main error logger.
+   */
+  createTransport: (onChildLog?: (event: unknown) => void) => Transport
   readMemoryInfo: () => MemoryInfo
   detectCpuFeatures: () => CpuFeatures
   modelsDir: string
   generateId?: () => string
+  /** TASK-005: sink for utility-process errors forwarded via the transport factory. */
+  onChildLog?: (event: unknown) => void
 }
 
 interface Pending {
@@ -114,7 +122,7 @@ export class LlmService {
 
   private ensureTransport(): Transport {
     if (!this.transport) {
-      const transport = this.deps.createTransport()
+      const transport = this.deps.createTransport(this.deps.onChildLog)
       transport.onMessage((raw) => this.handleMessage(raw))
       transport.onClose(() => this.handleDisconnect())
       this.transport = transport

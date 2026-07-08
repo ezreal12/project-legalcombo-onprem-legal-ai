@@ -3,13 +3,21 @@
  * recent error logs plus a small metadata.json, written under userData/reports.
  *
  * PRIVACY / OFFLINE GUARANTEE (TASK-005, DR-009): this module performs NO outbound
- * transmission whatsoever. It imports only fflate + node:fs/path and never references
- * any web-transport primitive. Two tests enforce this — a static source scan and a
- * behavioral spy asserting zero outbound calls during bundling. The user (or an admin)
- * manually emails the produced file; the app never sends it anywhere itself.
+ * transmission whatsoever. It imports only fflate + node:fs/promises/path and never
+ * references any web-transport primitive. Two tests enforce this — a static source scan
+ * and a behavioral spy asserting zero outbound calls during bundling. The user (or an
+ * admin) manually emails the produced file; the app never sends it anywhere itself.
+ *
+ * PERFORMANCE (TASK-005 validation): this is a user-initiated, non-fatal action (unlike
+ * the crash logger, which stays synchronous for durability), so all file IO uses
+ * fs/promises rather than the *Sync variants — a multi-megabyte read/write must not
+ * freeze every window and all other IPC traffic on the Electron main-process event loop.
+ * The DEFLATE compression itself (zipSync) stays synchronous: the whole bundle is capped
+ * at ~6 MiB (MAX_LOG_FILE_BYTES * (MAX_ROTATED_FILES+1)), so that step is fast and bounded
+ * — it does not need streaming or a worker process.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
 
@@ -33,12 +41,12 @@ function fileTimestamp(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-')
 }
 
-export function createReportBundle(deps: ReportBundleDeps): ReportBundleResult {
+export async function createReportBundle(deps: ReportBundleDeps): Promise<ReportBundleResult> {
   const entries: Record<string, Uint8Array> = {}
 
   for (const path of deps.logFiles) {
     try {
-      entries[basename(path)] = readFileSync(path)
+      entries[basename(path)] = await readFile(path)
     } catch {
       // A rotated file may vanish between listing and reading — just skip it.
     }
@@ -51,9 +59,9 @@ export function createReportBundle(deps: ReportBundleDeps): ReportBundleResult {
   )
 
   const zipped = zipSync(entries)
-  mkdirSync(deps.reportsDir, { recursive: true })
+  await mkdir(deps.reportsDir, { recursive: true })
   const zipPath = join(deps.reportsDir, `legalcombo-report-${fileTimestamp(generatedDate)}.zip`)
-  writeFileSync(zipPath, zipped)
+  await writeFile(zipPath, zipped)
 
   return { zipPath, fileCount: Object.keys(entries).length }
 }
