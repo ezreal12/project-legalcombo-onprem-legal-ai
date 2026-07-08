@@ -1,0 +1,167 @@
+.step {
+  max-width: 34rem;
+  margin: 1.25rem 0;
+  padding: 1.5rem 1.75rem;
+  border: 1px solid #e2e8f0;
+  border-top: 6px solid #1d4ed8;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.title {
+  margin: 0 0 0.4rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.description {
+  margin: 0 0 1.25rem;
+  line-height: 1.55;
+  font-size: 0.95rem;
+  color: #475569;
+}
+
+.action {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  min-height: 2.75rem;
+  padding: 0.65rem 1.4rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: #1d4ed8;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.action:hover {
+  background: #1e40af;
+}
+
+.action:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.running {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.phaseLabel {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
+.progress {
+  width: 100%;
+  height: 0.75rem;
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.progress::-webkit-progress-bar {
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+.progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #2563eb, #1d4ed8);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.progress::-moz-progress-bar {
+  background: #1d4ed8;
+  border-radius: 999px;
+}
+
+/* Indeterminate reconcile pass: a subtle animated sweep so the bar reads as "working". */
+.progress:indeterminate {
+  background: linear-gradient(90deg, #e2e8f0 30%, #bfdbfe 50%, #e2e8f0 70%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress:indeterminate {
+    animation: sweep 1.2s linear infinite;
+  }
+}
+
+@keyframes sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.readout {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+}
+
+/* Visually-hidden live region: announced by screen readers, invisible on screen so the
+   coarse milestone text never competes with the visible percent readout. */
+.srStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.complete {
+  padding: 0.9rem 1.1rem;
+  border-left: 4px solid #15803d;
+  background: #f0fdf4;
+  border-radius: 6px;
+}
+
+.completeLabel {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+  color: #166534;
+}
+
+.lastUpdated {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.errorBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  align-items: flex-start;
+}
+
+.error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #b91c1c;
+  background: #fef2f2;
+  color: #7f1d1d;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}

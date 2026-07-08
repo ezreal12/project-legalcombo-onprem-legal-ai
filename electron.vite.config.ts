@@ -11,6 +11,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/main/index.ts'),
           // LLM utility-process sidecar -> out/main/llmHost.js (forked by main).
           llmHost: resolve(__dirname, 'src/utility/llm/host.ts'),
+          // Corpus install sidecar (download + index build) -> out/main/corpusHost.js.
+          corpusHost: resolve(__dirname, 'src/utility/corpus/host.ts'),
         },
       },
     },

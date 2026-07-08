@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { DisclaimerGate } from './components/DisclaimerGate'
 import { DisclaimerBanner } from './components/DisclaimerBanner'
 import { HardwareDetectionStep } from './components/HardwareDetectionStep'
+import { CorpusDownloadStep } from './components/CorpusDownloadStep'
 import { ReportProblem } from './components/ReportProblem'
 import { RecoverySetup } from './components/RecoverySetup'
 import { DisasterRecovery } from './components/DisasterRecovery'
@@ -26,8 +27,9 @@ export function App(): JSX.Element {
       <DisclaimerGate>
         <main data-testid="main-content" tabIndex={-1}>
           <DisclaimerBanner />
-          {/* Standalone install step. TASK-027 will lift this into the DR-008 wizard sequence. */}
+          {/* Standalone install steps. TASK-027 will lift these into the DR-008 wizard sequence. */}
           <HardwareDetectionStep />
+          <CorpusDownloadStep />
         </main>
         {/* Report-a-problem lives inside the acknowledged app shell, not on the first-run
             gate: the disclaimer screen must expose only its single acknowledge control

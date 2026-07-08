@@ -8,6 +8,13 @@ import { registerErrorLogIpc } from './ipc/errorLogIpc'
 import { registerRecoveryIpc } from './ipc/recoveryIpc'
 import { registerRecoveryUnlockIpc } from './ipc/recoveryUnlockIpc'
 import { registerMatterIpc } from './ipc/matterIpc'
+import { registerCorpusIpc } from './ipc/corpusIpc'
+import { resolveCorpusPaths } from './corpus/corpusPaths'
+import { readCorpusFreshness } from './corpus/corpusFreshnessStore'
+import { createCorpusRun } from './corpus/corpusInstallTransportFactory'
+import { resolveModelsDir } from './llm/modelsDir'
+import { resolveSnapshotDate } from './ingestion/caselaw/bulkFiles'
+import { CORPUS_PROGRESS_CHANNEL } from '../shared/corpusIpcChannels'
 import { MatterService } from './db/matterService'
 import { bootstrap, recoverEncryptionCore, RecoveryStoreError, type EncryptionCore } from './bootstrap'
 import { isRecoveryIssued } from './crypto/recoveryService'
@@ -124,6 +131,29 @@ app.whenReady().then(async () => {
   // register them up-front, before bootstrap(). This keeps them available even
   // on the fail-closed / disaster-recovery path where startApp() never runs.
   registerInstallHardwareIpc()
+  // Install-step corpus download + index build (TASK-026). Independent of the encryption
+  // core (the corpus is public caselaw/statute data), so register up-front like the
+  // hardware step. The heavy pipeline runs in the corpus utilityProcess (see host.ts);
+  // main only relays progress to the renderer and reads the freshness marker.
+  registerCorpusIpc(ipcMain, {
+    readFreshness: () => readCorpusFreshness(userData),
+    broadcast: (progress) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(CORPUS_PROGRESS_CHANNEL, progress)
+      }
+    },
+    run: createCorpusRun({
+      userDataDir: userData,
+      ...resolveCorpusPaths({ userDataDir: userData }),
+      modelsDir: resolveModelsDir({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        userDataDir: userData,
+      }),
+      snapshotDate: resolveSnapshotDate(new Date()),
+      courtCodes: ['tex', 'texapp', 'texcrimapp'],
+    }),
+  })
   registerErrorLogIpc({
     // Renderer-forwarded errors are re-whitelisted here (source forced to 'renderer').
     logRendererError: (event) => logger.log(event, 'renderer'),
