@@ -58,6 +58,20 @@ describe('runMigrations', () => {
     expect(() => db.prepare('DELETE FROM audit_log WHERE entry_id = 1').run()).toThrow(/append-only/i)
   })
 
+  it('applies a caller-supplied migration set instead of the default audit set', () => {
+    runMigrations(db, [
+      {
+        version: 1,
+        name: 'custom',
+        up: (d) => d.exec('CREATE TABLE custom_thing (id INTEGER PRIMARY KEY)'),
+      },
+    ])
+
+    // The custom table exists; the default audit_log was NOT applied to this DB.
+    expect(columns('custom_thing')).toContain('id')
+    expect(columns('audit_log')).toEqual([])
+  })
+
   it('records the applied version and is idempotent on a second run', () => {
     runMigrations(db)
     const applied = db

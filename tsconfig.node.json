@@ -24,6 +24,7 @@
     "src/shared/**/*.ts",
     "src/utility/**/*.ts",
     "tests/**/*.ts",
+    "electron-builder.ts",
     "electron.vite.config.ts",
     "vitest.config.ts",
     "vitest.integration.config.ts",

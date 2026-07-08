@@ -7,6 +7,8 @@ import { registerInstallHardwareIpc } from './ipc/installHardwareIpc'
 import { registerErrorLogIpc } from './ipc/errorLogIpc'
 import { registerRecoveryIpc } from './ipc/recoveryIpc'
 import { registerRecoveryUnlockIpc } from './ipc/recoveryUnlockIpc'
+import { registerMatterIpc } from './ipc/matterIpc'
+import { MatterService } from './db/matterService'
 import { bootstrap, recoverEncryptionCore, RecoveryStoreError, type EncryptionCore } from './bootstrap'
 import { isRecoveryIssued } from './crypto/recoveryService'
 import { RECOVERY_UNLOCK_CHANNEL } from '../shared/recoveryIpcChannels'
@@ -18,6 +20,9 @@ import { errorToEvent } from '../shared/errorLog/record'
 
 /** Held only so the DEK can be scrubbed from memory on shutdown. */
 let encryptionCore: EncryptionCore | undefined
+
+/** Held so its open per-matter connections can be closed on shutdown. */
+let matterService: MatterService | undefined
 
 /**
  * Idempotency guard for {@link startApp}. `window.appShell.recovery.unlock`
@@ -81,6 +86,13 @@ function startApp(core: EncryptionCore): void {
   appStarted = true
   encryptionCore = core
   registerDisclaimerIpc()
+  // Matter CRUD + per-matter encrypted sqlite-vec stores (TASK-020). Derives
+  // per-matter subkeys from the live DEK; no new key material is persisted.
+  matterService = new MatterService({
+    userDataDir: app.getPath('userData'),
+    dek: core.dek,
+  })
+  registerMatterIpc(ipcMain, matterService)
   // Recovery-code flow (DR-004 KEK slot ②). `getDek` reads the live DEK held in
   // the encryption core so the code can wrap it at issuance time.
   registerRecoveryIpc(ipcMain, {
@@ -191,6 +203,10 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  // Close every open matter connection (and the registry) BEFORE scrubbing the
+  // DEK, so no SQLCipher handle is left holding a key that is about to be zeroed.
+  matterService?.dispose()
+  matterService = undefined
   // Scrub the raw DEK from memory now that the encrypted store is done with it.
   encryptionCore?.dek.fill(0)
   encryptionCore = undefined

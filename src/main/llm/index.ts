@@ -2,11 +2,11 @@
 // host probes. Instantiated in the main process only — nothing here is exposed to
 // the renderer (that is TASK-016's UI/IPC surface). Kept as thin wiring.
 
-import { join } from 'node:path'
 import { app } from 'electron'
 import { LlmService } from './LlmService'
 import { createLlmTransport } from './llmTransportFactory'
 import { detectCpuFeatures, readMemoryInfo } from './hardwareProbe'
+import { resolveModelsDir } from './modelsDir'
 
 export { LlmService } from './LlmService'
 
@@ -21,8 +21,13 @@ export function createLlmService(onChildLog?: (event: unknown) => void): LlmServ
     createTransport: createLlmTransport,
     readMemoryInfo,
     detectCpuFeatures,
-    // Models live under the app's user-data dir; resolution only, no download here.
-    modelsDir: join(app.getPath('userData'), 'models'),
+    // Packaged: GGUFs are bundled via extraResources at process.resourcesPath/models.
+    // Dev: they live under the user-data dir. Resolution only, no download here.
+    modelsDir: resolveModelsDir({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      userDataDir: app.getPath('userData'),
+    }),
     onChildLog,
   })
 }
