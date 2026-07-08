@@ -1,0 +1,67 @@
+/*
+ * Query-scope banner (TASK-022). Visually distinct from the neutral white matter
+ * cards: a deep-indigo gradient strip with a scales-of-justice glyph, so the
+ * user's eye lands on "which context am I asking in?" before they type. The
+ * status line is the load-bearing accessibility surface — it restates the scope
+ * as text for screen readers, not colour alone.
+ */
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #c7d2fe;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  background: #4338ca;
+  color: #ffffff;
+  font-size: 1.25rem;
+  flex: none;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #3730a3;
+}
+
+.select {
+  min-height: 2.75rem;
+  min-width: 16rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #a5b4fc;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 0.95rem;
+  color: #1e1b4b;
+}
+
+.select:focus-visible {
+  outline: 3px solid #4338ca;
+  outline-offset: 2px;
+}
+
+.status {
+  margin: 0;
+  flex: 1 1 14rem;
+  font-size: 0.9rem;
+  color: #312e81;
+}
+
+.matterName {
+  color: #4338ca;
+}

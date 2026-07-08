@@ -10,6 +10,10 @@ export { maxNormalizeConfidence } from './confidence'
 export { extractSearchScope } from './searchScope'
 export { expandParents } from './parentExpansion'
 export type { ExpandedPair } from './parentExpansion'
+export { combinedRetriever } from './combinedRetriever'
+export type { CombinedRetrieverOptions } from './combinedRetriever'
+export { matterSourceRetriever, matterAnchorLabel } from './matterSourceRetriever'
+export type { MatterHitSource } from './matterSourceRetriever'
 export type {
   ExpandedHit,
   HitLookup,

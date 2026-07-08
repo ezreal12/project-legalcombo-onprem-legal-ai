@@ -7,7 +7,13 @@
 // downstream indexer consumes one contract with a corpus-specific extension,
 // rather than two divergent shapes.
 
-export type CorpusType = 'caselaw' | 'statute'
+// 'caselaw' | 'statute' are the two INGESTED public corpora (the only two an
+// IngestedDocument is ever discriminated to — both variants below use the string
+// literal, so no ingested document is ever a 'matter'). 'matter' is added purely
+// so the shared retrieval/metadata carrier (ChunkMetadata) can also describe a
+// hit from a user's private matter store (TASK-022): those hits flow through the
+// same corpus-agnostic Retriever contract but never originate from ingestion.
+export type CorpusType = 'caselaw' | 'statute' | 'matter'
 
 // Provenance fields common to every corpus. `annotationStatus` is the A4 §5 /
 // DR-006 compliance guard — both bulk caselaw and TLC statute text are raw,

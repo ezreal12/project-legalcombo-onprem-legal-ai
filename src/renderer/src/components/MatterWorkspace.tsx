@@ -1,6 +1,8 @@
 import { useEffect, useState, type JSX } from 'react'
 import type { MatterRecord } from '../../../shared/matter/matter'
 import { MatterDocumentUpload } from './MatterDocumentUpload'
+import { MatterScopeSelector } from './MatterScopeSelector'
+import { useMatterScope } from '../hooks/useMatterScope'
 import styles from './MatterWorkspace.module.css'
 
 /**
@@ -16,6 +18,11 @@ export function MatterWorkspace(): JSX.Element {
   const [matters, setMatters] = useState<MatterRecord[]>([])
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [loaded, setLoaded] = useState(false)
+  // Query scope is independent of the upload-target matter above: a user can be
+  // uploading into one matter while asking a question scoped to another (or to
+  // no matter at all — corpus only). TASK-016 will read this to build the
+  // combined retriever; here it drives the visible/announced scope banner.
+  const scope = useMatterScope()
 
   useEffect(() => {
     let cancelled = false
@@ -40,6 +47,13 @@ export function MatterWorkspace(): JSX.Element {
 
   return (
     <section className={styles.container} aria-label="매터 작업 공간">
+      {matters.length > 0 && (
+        <MatterScopeSelector
+          matters={matters}
+          selectedMatterId={scope.selectedMatterId}
+          onChange={scope.selectMatter}
+        />
+      )}
       <div className={styles.toolbar}>
         {matters.length > 0 && (
           <label className={styles.selectLabel}>
