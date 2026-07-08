@@ -16,6 +16,13 @@ import {
   MATTER_LIST_CHANNEL,
   MATTER_DELETE_CHANNEL,
 } from '../shared/matterIpcChannels'
+import {
+  CORPUS_GET_STATE_CHANNEL,
+  CORPUS_START_CHANNEL,
+  CORPUS_RETRY_CHANNEL,
+  CORPUS_PROGRESS_CHANNEL,
+  type CorpusProgress,
+} from '../shared/corpusIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -46,5 +53,17 @@ contextBridge.exposeInMainWorld('appShell', {
     create: (title: string) => ipcRenderer.invoke(MATTER_CREATE_CHANNEL, title),
     list: () => ipcRenderer.invoke(MATTER_LIST_CHANNEL),
     delete: (matterId: string) => ipcRenderer.invoke(MATTER_DELETE_CHANNEL, matterId),
+  },
+  corpus: {
+    getState: () => ipcRenderer.invoke(CORPUS_GET_STATE_CHANNEL),
+    start: () => ipcRenderer.invoke(CORPUS_START_CHANNEL),
+    retry: () => ipcRenderer.invoke(CORPUS_RETRY_CHANNEL),
+    // The app's only push channel: subscribe to the main→renderer progress stream and
+    // return an unsubscribe so the renderer hook can detach on unmount (no leaked listeners).
+    onProgress: (listener: (progress: CorpusProgress) => void) => {
+      const handler = (_event: unknown, progress: CorpusProgress): void => listener(progress)
+      ipcRenderer.on(CORPUS_PROGRESS_CHANNEL, handler)
+      return () => ipcRenderer.removeListener(CORPUS_PROGRESS_CHANNEL, handler)
+    },
   },
 })

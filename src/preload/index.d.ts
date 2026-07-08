@@ -7,6 +7,7 @@ import type {
   RecoveryUnlockResult,
 } from '../shared/recoveryIpcChannels'
 import type { MatterRecord, MatterDeleteResult } from '../shared/matter/matter'
+import type { CorpusProgress, CorpusState, CorpusStartAck } from '../shared/corpusIpcChannels'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -47,6 +48,14 @@ export interface MatterApi {
   readonly delete: (matterId: string) => Promise<MatterDeleteResult>
 }
 
+export interface CorpusApi {
+  readonly getState: () => Promise<CorpusState>
+  readonly start: () => Promise<CorpusStartAck>
+  readonly retry: () => Promise<CorpusStartAck>
+  /** Subscribe to the push progress stream; returns an unsubscribe function. */
+  readonly onProgress: (listener: (progress: CorpusProgress) => void) => () => void
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -54,6 +63,7 @@ export interface AppShellApi {
   readonly errorLog: ErrorLogApi
   readonly recovery: RecoveryApi
   readonly matter: MatterApi
+  readonly corpus: CorpusApi
 }
 
 declare global {

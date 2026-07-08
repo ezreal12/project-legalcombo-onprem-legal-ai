@@ -3,9 +3,10 @@
 # Build & test artifacts (TASK-001 scaffold)
 node_modules/
 out/
-# Local corpus + index outputs (TASK-007/010 pipeline artifacts)
-corpus/
-corpus-index/
+# Local corpus + index outputs (TASK-007/010 pipeline artifacts). Root-anchored so
+# source directories named `corpus` (e.g. src/main/corpus, src/shared/corpus) are NOT ignored.
+/corpus/
+/corpus-index/
 # Multi-GB GGUF models staged for packaging (TASK-025 extraResources); never committed
 build/models/
 release/
