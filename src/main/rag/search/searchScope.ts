@@ -22,11 +22,17 @@ function distinctInOrder(values: Array<string | undefined | null>): string[] {
  * Fold the hits into the scope banner: the jurisdictions and courts they span,
  * plus the corpus data as-of date (supplied by the caller from the index
  * pointer — NOT a per-hit effectiveDate).
+ *
+ * Matter hits (corpusType 'matter', TASK-022) are excluded from the
+ * jurisdiction/court computation: a matter document is the user's own
+ * material and its metadata (jurisdiction: '', no court) is not
+ * jurisdictional, so it must not leak an empty-string chip into the banner.
  */
 export function extractSearchScope(hits: RetrievalHit[], asOfDate: string | null): SearchScope {
+  const jurisdictionalHits = hits.filter((h) => h.metadata.corpusType !== 'matter')
   return {
-    jurisdictions: distinctInOrder(hits.map((h) => h.metadata.jurisdiction)),
-    courts: distinctInOrder(hits.map((h) => h.metadata.court)),
+    jurisdictions: distinctInOrder(jurisdictionalHits.map((h) => h.metadata.jurisdiction)),
+    courts: distinctInOrder(jurisdictionalHits.map((h) => h.metadata.court)),
     asOfDate,
   }
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, rmSync, existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { matterDbPath, matterSidecarPaths } from '../../../src/main/db/matterPat
 import { deriveMatterKey } from '../../../src/main/db/matterKey'
 import { openEncryptedDatabase } from '../../../src/main/db/sqlcipher'
 import { MATTER_DELETE_AUDIT_NOTICE } from '../../../src/shared/matter/matter'
+import * as matterCitationRegistry from '../../../src/main/rag/citations/matterCitationRegistry'
 
 let userDataDir: string
 const dek = Buffer.alloc(32, 0xab)
@@ -87,6 +88,16 @@ describe('MatterService documents schema (TASK-021)', () => {
   })
 })
 
+describe('MatterService chunks index (TASK-022 perf)', () => {
+  it('provisions an index on chunks(document_id, ordinal) so per-anchor citation lookups can index-seek instead of full-scanning', () => {
+    const matter = service.createMatter('Indexed')
+    const db = service.getConnection(matter.matterId)
+
+    const indexes = (db.pragma('index_list(chunks)') as Array<{ name: string }>).map((i) => i.name)
+    expect(indexes).toContain('idx_chunks_document_ordinal')
+  })
+})
+
 describe('MatterService.getConnection', () => {
   it('reuses the same connection across calls (avoids repeated key derivation)', () => {
     const matter = service.createMatter('Reused')
@@ -159,6 +170,23 @@ describe('MatterService.deleteMatter', () => {
     service.deleteMatter(matter.matterId)
 
     expect(existsSync(docsDir)).toBe(false)
+  })
+
+  it('evicts the deleted matter from the process-wide citation cache (TASK-022 wiring)', () => {
+    // Spies on (wraps) the real function rather than stubbing it out, so this
+    // proves the wiring — deleteMatter calls evictMatterFromCitationCache with
+    // the right matterId — without needing to race deleteMatter's real
+    // close-then-rmSync-then-reopen file lifecycle against a fresh connection,
+    // the way matterCitationRegistry.test.ts's own eviction test used to
+    // (that was flaky under heavy system load and was replaced with a
+    // deterministic direct call to evictMatterFromCitationCache).
+    const evictSpy = vi.spyOn(matterCitationRegistry, 'evictMatterFromCitationCache')
+    const matter = service.createMatter('CacheWiring')
+
+    service.deleteMatter(matter.matterId)
+
+    expect(evictSpy).toHaveBeenCalledWith(matter.matterId)
+    evictSpy.mockRestore()
   })
 
   it('deleting a never-opened matter still removes its files and registry row', () => {

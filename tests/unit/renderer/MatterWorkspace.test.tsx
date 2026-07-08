@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MatterWorkspace } from '../../../src/renderer/src/components/MatterWorkspace'
 import type { MatterRecord } from '../../../src/shared/matter/matter'
@@ -34,6 +34,28 @@ describe('MatterWorkspace (minimal matter selection + upload host)', () => {
       expect(screen.getByRole('heading', { name: /Acme v\. Globex/ })).toBeInTheDocument(),
     )
     expect(screen.getByLabelText(/파일 선택/)).toBeInTheDocument()
+  })
+
+  it('shows the query-scope selector, defaulting to corpus-only (판례·법령), once matters load', async () => {
+    render(<MatterWorkspace />)
+    await waitFor(() => expect(list).toHaveBeenCalled())
+
+    const scope = await screen.findByRole('combobox', { name: /질의 범위/ })
+    expect(scope).toBeInTheDocument()
+    // Default scope is corpus-only, stated as text for screen readers.
+    const banner = screen.getByRole('region', { name: /질의 범위/ })
+    expect(within(banner).getByRole('status')).toHaveTextContent(/판례.?법령만/)
+  })
+
+  it('scopes a query to a selected matter and announces it as text', async () => {
+    const user = userEvent.setup()
+    render(<MatterWorkspace />)
+    await waitFor(() => expect(list).toHaveBeenCalled())
+
+    const scope = await screen.findByRole('combobox', { name: /질의 범위/ })
+    await user.selectOptions(scope, 'm1')
+    const banner = screen.getByRole('region', { name: /질의 범위/ })
+    expect(within(banner).getByRole('status')).toHaveTextContent(/Acme v\. Globex/)
   })
 
   it('offers to create a matter when none exist yet', async () => {

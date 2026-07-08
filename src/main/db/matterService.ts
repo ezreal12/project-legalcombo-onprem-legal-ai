@@ -11,6 +11,8 @@ import { mattersDir, matterDbPath, matterFilePaths } from './matterPaths'
 import { matterDocsDir } from '../matterDocs/matterBlobPaths'
 import matterVecMigration from './migrations/002-matter-vec'
 import matterDocumentsMigration from './migrations/003-matter-documents'
+import matterChunksIndexMigration from './migrations/004-matter-chunks-index'
+import { evictMatterFromCitationCache } from '../rag/citations/matterCitationRegistry'
 
 /** Default ceiling on simultaneously-open matter connections (LRU-evicted). */
 const DEFAULT_MAX_OPEN_CONNECTIONS = 8
@@ -88,6 +90,10 @@ export class MatterService {
     // live WAL keeps the sidecars in use. This ordering is the one real
     // correctness hazard here (see class doc).
     this.connections.evict(matterId)
+    // Also purge any resolved chunk content cached process-wide (TASK-022's
+    // citation registry cache) — otherwise a deleted matter's plaintext chunk
+    // text keeps living in memory until unrelated cache churn evicts it.
+    evictMatterFromCitationCache(matterId)
     for (const path of matterFilePaths(this.userDataDir, matterId)) {
       rmSync(path, { force: true })
     }
@@ -114,7 +120,7 @@ export class MatterService {
         rawKey: subkey,
         loadVectorExtension: true,
       })
-      runMigrations(db, [matterVecMigration, matterDocumentsMigration])
+      runMigrations(db, [matterVecMigration, matterDocumentsMigration, matterChunksIndexMigration])
       return db
     } finally {
       // The subkey has been applied to the connection; scrub the transient copy

@@ -16,3 +16,14 @@ export type {
   CitationVerificationResult,
   CitationRegistry,
 } from '../../../shared/rag/citationVerification'
+
+// Matter-document (private corpus) citation verification (TASK-022): position-
+// anchor verification, the user-owned-material sibling of the corpus check above.
+export { verifyMatterCitations } from './verifyMatterCitations'
+export { buildMatterCitationRegistry } from './matterCitationRegistry'
+export { parseMatterCitations } from './parseMatterCitations'
+export type {
+  MatterCitation,
+  MatterCitationRegistry,
+  MatterCitationVerificationResult,
+} from '../../../shared/rag/matterCitation'

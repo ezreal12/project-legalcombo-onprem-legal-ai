@@ -47,4 +47,17 @@ describe('extractSearchScope', () => {
   it('returns empty scope arrays and a null date for no hits', () => {
     expect(extractSearchScope([], null)).toEqual({ jurisdictions: [], courts: [], asOfDate: null })
   })
+
+  it('excludes matter hits from the jurisdiction/court banner (matter metadata is not jurisdictional)', () => {
+    const scope = extractSearchScope(
+      [
+        hit({ corpusType: 'statute', jurisdiction: 'us-tx' }),
+        hit({ corpusType: 'matter', jurisdiction: '', court: undefined }),
+      ],
+      null,
+    )
+    expect(scope.jurisdictions).toEqual(['us-tx'])
+    expect(scope.jurisdictions).not.toContain('')
+    expect(scope.courts).toEqual([])
+  })
 })
