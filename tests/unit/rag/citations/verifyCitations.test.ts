@@ -56,6 +56,23 @@ describe('verifyCitations - removing fabricated citations (AC1)', () => {
     expect(result.verifiedText).not.toContain('999 S.W.3d 111')
     expect(result.removed.map((r) => r.raw)).toContain('999 S.W.3d 111')
   })
+
+  it('removes a fabricated citation whose parsed span overlaps an already-verified citation', () => {
+    // 'Ex parte Perry' is a real, registered case name. The case-name-vs.
+    // pattern also greedily matches 'Perry v. FakeCase' starting mid-span,
+    // producing two overlapping parsed candidates over the same text. The
+    // fabricated one must still be membership-checked and removed even
+    // though its span overlaps the verified 'Ex parte Perry' match.
+    const answer = 'The writ in Ex parte Perry v. FakeCase was granted.'
+    const result = verifyCitations(answer, registry)
+
+    expect(result.verifiedText).not.toContain('FakeCase')
+    expect(result.removed.some((r) => r.raw.includes('FakeCase'))).toBe(true)
+    // AC2: the overlapping, genuinely-verified 'Ex parte Perry' citation must
+    // survive intact — only the non-overlapping portion of the fabricated
+    // span may be excised.
+    expect(result.verifiedText).toContain('Ex parte Perry')
+  })
 })
 
 describe('verifyCitations - preserving real citations (AC2, false-positive regression)', () => {
@@ -120,5 +137,46 @@ describe('verifyCitations - text hygiene', () => {
     // No orphaned double spaces and the sentence still ends cleanly.
     expect(result.verifiedText).not.toMatch(/\s{2,}/)
     expect(result.verifiedText).toContain('controls.')
+  })
+})
+
+describe('verifyCitations - excision scales linearly with answer size (DoS regression)', () => {
+  it('removes tens of thousands of fabricated citations from a large answer without quadratic blowup', () => {
+    // Each repeat of '1 A. 2 ' is its own fabricated reporter-shaped citation
+    // (none registered), so this builds ~20,000 disjoint spans to excise from
+    // a ~140KB answer. The old per-removal full-string slice-and-copy loop
+    // was O(answerLength * removedCount); the single-pass rewrite is
+    // O(answerLength + removedCount log removedCount).
+    const fragment = '1 A. 2 '
+    const repeats = 20_000
+    const answer = fragment.repeat(repeats)
+
+    const start = performance.now()
+    const result = verifyCitations(answer, registry)
+    const elapsedMs = performance.now() - start
+
+    expect(result.removed.length).toBe(repeats)
+    expect(result.verifiedText).not.toMatch(/\d+\s+A\.\s?\d+/)
+    // Generous budget: the fixed algorithm finishes in well under this on
+    // ordinary hardware, while the old quadratic loop took seconds on inputs
+    // this size (~11.8s at 80,000 removals per the security review repro).
+    expect(elapsedMs).toBeLessThan(1000)
+  })
+
+  it('tidies a huge whitespace-padded answer with zero citations without quadratic blowup', () => {
+    // No citation-shaped text at all — this exercises tidy()'s punctuation
+    // cleanup pass directly (cut() is a no-op since removed is empty). The
+    // old `\s+([,.;:)])` pattern backtracks character-by-character across a
+    // long whitespace run that never resolves into a match, which is
+    // quadratic in the run length.
+    const answer = `Intro. ${' '.repeat(150_000)}Conclusion, end.`
+
+    const start = performance.now()
+    const result = verifyCitations(answer, registry)
+    const elapsedMs = performance.now() - start
+
+    expect(result.verifiedText).toContain('Intro.')
+    expect(result.verifiedText).toContain('Conclusion, end.')
+    expect(elapsedMs).toBeLessThan(1000)
   })
 })
