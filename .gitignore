@@ -3,6 +3,9 @@
 # Build & test artifacts (TASK-001 scaffold)
 node_modules/
 out/
+# Local corpus + index outputs (TASK-007/010 pipeline artifacts)
+corpus/
+corpus-index/
 release/
 dist/
 playwright-report/
