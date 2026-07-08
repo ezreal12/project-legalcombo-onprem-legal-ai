@@ -9,6 +9,12 @@ import { NodeLlamaCppEngine } from './NodeLlamaCppEngine'
 import { NodeLlamaCppEmbeddingEngine } from './NodeLlamaCppEmbeddingEngine'
 import { LlmHost } from './LlmHost'
 import { MessagePortMainTransport } from '../../shared/llm/messagePortTransport'
+import { installUtilityErrorForwarding } from './errorForwarding'
+
+// TASK-005: funnel this process's uncaught errors to the parent (over the plain
+// parentPort channel, separate from the transferred LLM MessagePort) so they reach
+// the single main-process error log. Installed first so a crash during setup is caught.
+installUtilityErrorForwarding(process, (message) => process.parentPort.postMessage(message))
 
 process.parentPort.once('message', (event) => {
   const [port] = event.ports

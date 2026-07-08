@@ -10,12 +10,19 @@ import { detectCpuFeatures, readMemoryInfo } from './hardwareProbe'
 
 export { LlmService } from './LlmService'
 
-export function createLlmService(): LlmService {
+/**
+ * @param onChildLog TASK-005: sink for errors the LLM utility process forwards over its
+ *   plain message channel (e.g. `(event) => errorLogger.log(event, 'utility')`). Optional
+ *   so existing callers/tests keep working; without it, utility-process crashes are
+ *   routed but silently dropped instead of reaching the local error log.
+ */
+export function createLlmService(onChildLog?: (event: unknown) => void): LlmService {
   return new LlmService({
     createTransport: createLlmTransport,
     readMemoryInfo,
     detectCpuFeatures,
     // Models live under the app's user-data dir; resolution only, no download here.
     modelsDir: join(app.getPath('userData'), 'models'),
+    onChildLog,
   })
 }

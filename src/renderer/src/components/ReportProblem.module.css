@@ -1,0 +1,93 @@
+/*
+ * Support-footer chrome for the "문제 신고하기" control. Deliberately distinct from the
+ * primary red disclaimer button: a bordered "ghost" action sitting in a tinted, top-ruled
+ * footer bar so it reads as a persistent utility rather than a primary call to action.
+ * Reuses the established red accent (#b91c1c) and blue focus ring (#1d4ed8) tokens.
+ */
+
+.container {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border-top: 3px solid #b91c1c;
+  border-radius: 0 0 12px 12px;
+  background: #fef2f2;
+  color: #0f172a;
+}
+
+.hint {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.button {
+  appearance: none;
+  flex: 0 0 auto;
+  border: 2px solid #b91c1c;
+  border-radius: 8px;
+  background: transparent;
+  color: #b91c1c;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.55rem 1.25rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.button:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.button[aria-busy='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.status {
+  flex: 1 1 100%;
+  min-height: 1.25rem;
+  font-size: 0.9rem;
+  color: #166534;
+}
+
+.statusError {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .container {
+    background: #1f1416;
+    color: #f1f5f9;
+    border-top-color: #f87171;
+  }
+  .hint {
+    color: #cbd5e1;
+  }
+  .button {
+    border-color: #f87171;
+    color: #fca5a5;
+  }
+  .button:hover {
+    background: #f87171;
+    color: #1f1416;
+  }
+  .status {
+    color: #86efac;
+  }
+  .statusError {
+    color: #fca5a5;
+  }
+}
