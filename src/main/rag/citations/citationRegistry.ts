@@ -11,7 +11,7 @@ import type {
   CitationRegistry,
   ParsedCitation,
 } from '../../../shared/rag/citationVerification'
-import { normalizeReporter, normalizeCaseName, normalizeStatuteKey } from './normalize'
+import { citationKeysForMetadata } from './citationKeys'
 
 /**
  * Fold corpus chunk metadata into a CitationRegistry. Reporter citations come
@@ -24,14 +24,10 @@ export function buildCitationRegistry(source: Iterable<ChunkMetadata>): Citation
   const statutes = new Set<string>()
 
   for (const meta of source) {
-    for (const citation of meta.citations) {
-      reporters.add(normalizeReporter(citation))
-    }
-    if (meta.corpusType === 'caselaw') {
-      caseNames.add(normalizeCaseName(meta.documentTitle))
-    }
-    if (meta.corpusType === 'statute' && meta.structure && meta.sectionNumber) {
-      statutes.add(normalizeStatuteKey(meta.structure.codeName, meta.sectionNumber))
+    for (const { kind, key } of citationKeysForMetadata(meta)) {
+      if (kind === 'reporter') reporters.add(key)
+      else if (kind === 'caseName') caseNames.add(key)
+      else statutes.add(key)
     }
   }
 

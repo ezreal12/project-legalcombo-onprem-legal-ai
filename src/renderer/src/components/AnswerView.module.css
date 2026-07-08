@@ -1,0 +1,54 @@
+.answer {
+  padding: 1rem 1.25rem;
+  border: 1px solid #d6dae2;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.text {
+  line-height: 1.7;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.citation {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.15rem;
+  margin: 0;
+  border: none;
+  border-bottom: 2px solid #1d4ed8;
+  background: color-mix(in srgb, #1d4ed8 12%, transparent);
+  color: #1d4ed8;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.citation:hover {
+  background: color-mix(in srgb, #1d4ed8 22%, transparent);
+}
+
+.citation:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+  color: #5b616e;
+}
+
+.citationsHeading {
+  font-weight: 600;
+  color: #1f2430;
+}
+
+@media (prefers-color-scheme: dark) {
+  .answer {
+    background: #1a1d24;
+    border-color: #333a46;
+  }
+}

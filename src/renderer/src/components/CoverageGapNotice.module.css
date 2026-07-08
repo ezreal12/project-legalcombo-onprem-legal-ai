@@ -1,0 +1,52 @@
+.notice {
+  padding: 1rem 1.25rem;
+  border: 1px solid #c98a8a;
+  border-left: 4px solid #b91c1c;
+  border-radius: 12px;
+  background: #fdf2f2;
+}
+
+.heading {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  color: #b91c1c;
+}
+
+.message {
+  margin: 0 0 1rem;
+  line-height: 1.6;
+}
+
+.altHeading {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.altList {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.altItem {
+  display: flex;
+  flex-direction: column;
+}
+
+.altName {
+  font-weight: 600;
+}
+
+.altDesc {
+  font-size: 0.85rem;
+  color: #5b616e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .notice {
+    background: #331717;
+    border-color: #5f2a2a;
+  }
+}

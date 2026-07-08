@@ -9,12 +9,23 @@ import { registerRecoveryIpc } from './ipc/recoveryIpc'
 import { registerRecoveryUnlockIpc } from './ipc/recoveryUnlockIpc'
 import { registerMatterIpc } from './ipc/matterIpc'
 import { registerCorpusIpc } from './ipc/corpusIpc'
+import { registerResearchIpc } from './ipc/researchIpc'
 import { resolveCorpusPaths } from './corpus/corpusPaths'
 import { readCorpusFreshness } from './corpus/corpusFreshnessStore'
 import { createCorpusRun } from './corpus/corpusInstallTransportFactory'
 import { resolveModelsDir } from './llm/modelsDir'
 import { resolveSnapshotDate } from './ingestion/caselaw/bulkFiles'
 import { CORPUS_PROGRESS_CHANNEL } from '../shared/corpusIpcChannels'
+import { RESEARCH_PROGRESS_CHANNEL } from '../shared/researchIpcChannels'
+import { CorpusRetriever, nodeLanceBinding, nodeIndexFs } from './rag/index'
+import { SearchOrchestrator } from './rag/search'
+import { readCoverageGapConfig } from './rag/coverage'
+import {
+  ResearchOrchestrator,
+  createLlmAnswerGeneration,
+  createLlmCorpusEmbedder,
+  noopResearchAuditListener,
+} from './rag/orchestrator'
 import { registerMatterDocumentIpc } from './ipc/matterDocumentIpc'
 import { MatterService } from './db/matterService'
 import { MatterDocumentService } from './matterDocs/matterDocumentService'
@@ -169,6 +180,47 @@ app.whenReady().then(async () => {
       courtCodes: ['tex', 'texapp', 'texcrimapp'],
     }),
   })
+  // Research Q&A hero workflow (TASK-016). Independent of the encryption core (it
+  // queries the PUBLIC caselaw/statute corpus), so register up-front like the corpus
+  // step. The whole pipeline — hybrid search, LLM generation, citation verification —
+  // runs here in main; the renderer only sends the question and consumes push events.
+  // This is the ONLY place that touches the real LanceDB binding + LLM sidecar; every
+  // stage sits behind a seam, so the logic is exercised by fakes in the unit tests.
+  {
+    const { indexDir } = resolveCorpusPaths({ userDataDir: userData })
+    // One LlmService drives both the embedding model (query embedding) and the
+    // generation model (answer), each lazily loaded on first use. Utility-process
+    // crashes are routed to the local error log (source forced to 'utility').
+    const researchLlm = createLlmService((event) => logger.log(event, 'utility'))
+    const retriever = new CorpusRetriever({
+      indexRoot: indexDir,
+      embedder: createLlmCorpusEmbedder(researchLlm),
+      binding: nodeLanceBinding,
+      fs: nodeIndexFs,
+    })
+    const searchOrchestrator = new SearchOrchestrator({
+      retriever,
+      lookup: retriever,
+      corpusAsOfDate: () => retriever.asOfDate(),
+    })
+    const generation = createLlmAnswerGeneration({ llm: researchLlm })
+    const researchOrchestrator = new ResearchOrchestrator({
+      search: (query) => searchOrchestrator.search(query),
+      generation,
+      readConfig: () => readCoverageGapConfig(userData),
+      auditListener: noopResearchAuditListener,
+    })
+    registerResearchIpc(ipcMain, {
+      ask: (query, requestId, onProgress) =>
+        researchOrchestrator.ask(query, requestId, onProgress),
+      abort: (requestId) => generation.abort(requestId),
+      broadcast: (progress) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send(RESEARCH_PROGRESS_CHANNEL, progress)
+        }
+      },
+    })
+  }
   registerErrorLogIpc({
     // Renderer-forwarded errors are re-whitelisted here (source forced to 'renderer').
     logRendererError: (event) => logger.log(event, 'renderer'),

@@ -1,0 +1,23 @@
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid #e2b53c;
+  border-radius: 8px;
+  background: #fdf6e3;
+  color: #7a5a00;
+  font-size: 0.9rem;
+}
+
+.icon {
+  font-size: 1.1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .warning {
+    background: #3a2f12;
+    color: #f2d68a;
+    border-color: #6b551d;
+  }
+}
