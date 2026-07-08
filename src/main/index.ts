@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createMainWindowOptions } from '../shared/windowConfig'
 import { resolveRendererTarget } from '../shared/rendererTarget'
 import { registerDisclaimerIpc } from './ipc/disclaimerIpc'
+import { registerInstallHardwareIpc } from './ipc/installHardwareIpc'
 import { bootstrap, type EncryptionCore } from './bootstrap'
 
 /** Held only so the DEK can be scrubbed from memory on shutdown. */
@@ -46,6 +47,7 @@ app.whenReady().then(async () => {
   }
 
   registerDisclaimerIpc()
+  registerInstallHardwareIpc()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
