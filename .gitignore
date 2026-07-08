@@ -6,6 +6,8 @@ out/
 # Local corpus + index outputs (TASK-007/010 pipeline artifacts)
 corpus/
 corpus-index/
+# Multi-GB GGUF models staged for packaging (TASK-025 extraResources); never committed
+build/models/
 release/
 dist/
 playwright-report/
