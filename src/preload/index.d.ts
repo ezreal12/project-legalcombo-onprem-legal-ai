@@ -3,6 +3,7 @@ import type {
   RecoveryStatus,
   RecoveryIssueResult,
   RecoverySubmitResult,
+  RecoveryUnlockResult,
 } from '../shared/recoveryIpcChannels'
 
 export interface DisclaimerApi {
@@ -14,6 +15,8 @@ export interface RecoveryApi {
   readonly status: () => Promise<RecoveryStatus>
   readonly issue: () => Promise<RecoveryIssueResult>
   readonly submit: (code: string) => Promise<RecoverySubmitResult>
+  /** Boot-time disaster recovery: success resumes the app with the recovered DEK. */
+  readonly unlock: (code: string) => Promise<RecoveryUnlockResult>
 }
 
 export interface AppShellApi {

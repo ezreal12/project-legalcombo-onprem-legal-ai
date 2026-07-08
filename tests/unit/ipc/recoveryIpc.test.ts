@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -92,5 +92,56 @@ describe('registerRecoveryIpc', () => {
     }
     expect(result.ok).toBe(false)
     expect(result.error).toMatch(/length|character|24/i)
+  })
+
+  it('submit is gated closed before any code has been issued this session (no permanent guess oracle)', async () => {
+    const ipc = fakeIpc()
+    registerRecoveryIpc(ipc, { userDataDir, getDek: () => dek })
+
+    // RECOVERY_SUBMIT_CHANNEL is registered every boot, including ordinary
+    // restarts long after first-run setup. Without a gate tied to the
+    // post-issuance confirmation window, it would be a permanent,
+    // un-rate-limited oracle for testing guessed recovery codes.
+    const result = (await ipc.invoke(RECOVERY_SUBMIT_CHANNEL, 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ')) as {
+      ok: boolean
+      error?: string
+    }
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/window|closed/i)
+  })
+
+  it('submit is gated closed again once a code has been confirmed (single-use confirmation window)', async () => {
+    const ipc = fakeIpc()
+    registerRecoveryIpc(ipc, { userDataDir, getDek: () => dek })
+    const { code } = (await ipc.invoke(RECOVERY_ISSUE_CHANNEL)) as { code: string }
+
+    expect(await ipc.invoke(RECOVERY_SUBMIT_CHANNEL, code)).toEqual({ ok: true })
+
+    const second = (await ipc.invoke(RECOVERY_SUBMIT_CHANNEL, code)) as {
+      ok: boolean
+      error?: string
+    }
+    expect(second.ok).toBe(false)
+    expect(second.error).toMatch(/window|closed/i)
+  })
+
+  it('submit is gated closed after the confirmation window times out without a successful confirm', async () => {
+    vi.useFakeTimers()
+    try {
+      const ipc = fakeIpc()
+      registerRecoveryIpc(ipc, { userDataDir, getDek: () => dek })
+      const { code } = (await ipc.invoke(RECOVERY_ISSUE_CHANNEL)) as { code: string }
+
+      await vi.advanceTimersByTimeAsync(11 * 60 * 1000)
+
+      const result = (await ipc.invoke(RECOVERY_SUBMIT_CHANNEL, code)) as {
+        ok: boolean
+        error?: string
+      }
+      expect(result.ok).toBe(false)
+      expect(result.error).toMatch(/window|closed/i)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

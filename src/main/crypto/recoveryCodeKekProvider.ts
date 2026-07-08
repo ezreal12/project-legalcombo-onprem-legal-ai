@@ -1,6 +1,23 @@
-import { scryptSync, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
+import {
+  scrypt,
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+  type BinaryLike,
+  type ScryptOptions,
+} from 'node:crypto'
+import { promisify } from 'node:util'
 import type { KekProvider } from './kekProvider'
 import { normalizeRecoveryCode } from './recoveryCode'
+
+// `scrypt` is overloaded (with/without an options object); pin promisify to the
+// options-taking overload we actually call, so it doesn't infer the 3-arg one.
+const scryptAsync = promisify(scrypt) as (
+  password: BinaryLike,
+  salt: BinaryLike,
+  keylen: number,
+  options: ScryptOptions,
+) => Promise<Buffer>
 
 /**
  * KEK slot ② (DR-004): wraps/unwraps the DEK with a key derived from the
@@ -50,7 +67,7 @@ export class RecoveryCodeKekProvider implements KekProvider {
   async wrap(dek: Buffer): Promise<Buffer> {
     const salt = randomBytes(SALT_BYTES)
     const iv = randomBytes(IV_BYTES)
-    const kek = this.deriveKek(salt)
+    const kek = await this.deriveKek(salt)
     const cipher = createCipheriv('aes-256-gcm', kek, iv)
     const ciphertext = Buffer.concat([cipher.update(dek), cipher.final()])
     const authTag = cipher.getAuthTag()
@@ -67,7 +84,7 @@ export class RecoveryCodeKekProvider implements KekProvider {
     const authTag = wrapped.subarray(offset, (offset += AUTH_TAG_BYTES))
     const ciphertext = wrapped.subarray(offset)
 
-    const kek = this.deriveKek(salt)
+    const kek = await this.deriveKek(salt)
     const decipher = createDecipheriv('aes-256-gcm', kek, iv)
     decipher.setAuthTag(authTag)
     try {
@@ -79,12 +96,18 @@ export class RecoveryCodeKekProvider implements KekProvider {
     }
   }
 
-  private deriveKek(salt: Buffer): Buffer {
-    return scryptSync(this.normalizedCode, salt, KEK_BYTES, {
+  /**
+   * Off the main thread: `crypto.scrypt` (unlike `scryptSync`) runs on Node's
+   * libuv threadpool, so the ~100ms-1s+ KDF cost never blocks the Electron main
+   * process's event loop (windows, other IPC, app lifecycle events) while it runs.
+   */
+  private async deriveKek(salt: Buffer): Promise<Buffer> {
+    const key = await scryptAsync(this.normalizedCode, salt, KEK_BYTES, {
       N: SCRYPT_N,
       r: SCRYPT_R,
       p: SCRYPT_P,
       maxmem: SCRYPT_MAXMEM,
     })
+    return key as Buffer
   }
 }

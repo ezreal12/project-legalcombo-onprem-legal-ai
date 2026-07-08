@@ -6,6 +6,7 @@ import {
   RECOVERY_CONFIRM_LABEL,
   RECOVERY_VERIFYING_LABEL,
 } from '../recovery/text'
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap'
 import styles from './RecoveryCode.module.css'
 
 const TITLE_ID = 'recovery-entry-title'
@@ -22,12 +23,15 @@ export interface RecoveryCodeEntryProps {
  * is lost. Accessibility contract: labelled dialog, an explicitly `<label>`-ed
  * input that takes initial focus (fully keyboard operable), and an
  * `aria-live="assertive"` error region so a wrong code is announced to screen
- * readers the instant it is reported.
+ * readers the instant it is reported. A Tab/Shift+Tab focus trap and
+ * restore-on-unmount (via {@link useDialogFocusTrap}) enforce the
+ * `aria-modal="true"` contract, matching DisclaimerModal.tsx.
  */
 export function RecoveryCodeEntry({ onSubmit }: RecoveryCodeEntryProps): JSX.Element {
   const inputId = useId()
   const errorId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
+  const { dialogRef, handleKeyDown } = useDialogFocusTrap<HTMLDivElement>()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -53,11 +57,13 @@ export function RecoveryCodeEntry({ onSubmit }: RecoveryCodeEntryProps): JSX.Ele
   return (
     <div className={styles.overlay}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
         aria-describedby={BODY_ID}
         className={styles.dialog}
+        onKeyDown={handleKeyDown}
       >
         <h2 id={TITLE_ID} className={styles.title}>
           {RECOVERY_CONFIRM_TITLE}

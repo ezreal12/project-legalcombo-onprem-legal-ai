@@ -1,10 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { initializeEncryptionCore, bootstrap } from '../../src/main/bootstrap'
+import {
+  initializeEncryptionCore,
+  bootstrap,
+  recoverEncryptionCore,
+  RecoveryStoreError,
+} from '../../src/main/bootstrap'
 import { closeAll } from '../../src/main/db/sqlcipher'
 import type { SafeStorageLike } from '../../src/main/crypto/safeStorageKekProvider'
+import { issueRecoveryCode } from '../../src/main/crypto/recoveryService'
 
 /** Reversible fake OS credential store (no Electron). */
 function fakeSafeStorage(available = true): SafeStorageLike {
@@ -74,6 +80,55 @@ describe('initializeEncryptionCore', () => {
     await expect(
       initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage(false) }),
     ).rejects.toThrow(/unavailable/i)
+  })
+})
+
+describe('recoverEncryptionCore (disaster recovery: OS credential store lost)', () => {
+  it('unwraps the DEK with the recovery code alone and brings up a usable, migrated encryption core (acceptance #2)', async () => {
+    // Slot ① is established normally, then a recovery-code slot ② is issued
+    // against the live DEK — mirroring first-run setup + code issuance.
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    const code = await issueRecoveryCode(userDataDir, first.dek)
+    closeAll()
+
+    // Slot ① (OS credential store) is now lost/unavailable; only the code remains.
+    const recovered = await recoverEncryptionCore(userDataDir, code)
+
+    expect(recovered.dek.equals(first.dek)).toBe(true)
+    // The recovered core is a real, usable, migrated DB connection — not just a
+    // proof that unwrap works.
+    expect(() =>
+      recovered.db.prepare(
+        `INSERT INTO audit_log (user_id, timestamp, query_text, retrieved_sources, response_text, prev_hash, entry_hash)
+         VALUES ('u','2026-07-07T00:00:00Z','q','[]','r','p','h')`,
+      ).run(),
+    ).not.toThrow()
+  })
+
+  it('rejects a wrong recovery code with a clear error rather than silently returning garbage', async () => {
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    await issueRecoveryCode(userDataDir, first.dek)
+    closeAll()
+
+    await expect(
+      recoverEncryptionCore(userDataDir, 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ'),
+    ).rejects.toThrow(/recovery code|incorrect/i)
+  })
+
+  it('wraps a downstream store/migration failure (correct code) in a distinct RecoveryStoreError, preserving the original as `cause`', async () => {
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    const code = await issueRecoveryCode(userDataDir, first.dek)
+    closeAll()
+    // Make the audit DB path unopenable so getAuditDb() fails downstream of a
+    // *correct* code unwrap, simulating a corrupted store / migration error
+    // rather than a bad code.
+    rmSync(join(userDataDir, 'audit.db'), { force: true })
+    mkdirSync(join(userDataDir, 'audit.db'))
+
+    const failure = await recoverEncryptionCore(userDataDir, code).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(RecoveryStoreError)
+    expect((failure as RecoveryStoreError).cause).toBeDefined()
   })
 })
 

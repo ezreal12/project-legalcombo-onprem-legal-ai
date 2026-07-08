@@ -4,48 +4,75 @@ import { createMainWindowOptions } from '../shared/windowConfig'
 import { resolveRendererTarget } from '../shared/rendererTarget'
 import { registerDisclaimerIpc } from './ipc/disclaimerIpc'
 import { registerRecoveryIpc } from './ipc/recoveryIpc'
-import { bootstrap, type EncryptionCore } from './bootstrap'
+import { registerRecoveryUnlockIpc } from './ipc/recoveryUnlockIpc'
+import { bootstrap, recoverEncryptionCore, RecoveryStoreError, type EncryptionCore } from './bootstrap'
+import { isRecoveryIssued } from './crypto/recoveryService'
+import { RECOVERY_UNLOCK_CHANNEL } from '../shared/recoveryIpcChannels'
 
 /** Held only so the DEK can be scrubbed from memory on shutdown. */
 let encryptionCore: EncryptionCore | undefined
 
-function createWindow(): void {
-  const win = new BrowserWindow(
-    createMainWindowOptions({ preloadPath: join(__dirname, '../preload/index.js') }),
-  )
+/**
+ * Idempotency guard for {@link startApp}. `window.appShell.recovery.unlock`
+ * is exposed to every window for the lifetime of the boot-time recovery
+ * screen; without this guard a stray or replayed unlock call that reaches
+ * `startApp()` a second time would re-run `registerRecoveryIpc()`, and
+ * Electron's `ipcMain.handle()` throws synchronously ("Attempted to register
+ * a second handler") on the second registration of the same channel,
+ * destabilizing the running process.
+ */
+let appStarted = false
 
-  win.on('ready-to-show', () => win.show())
-
+/** Load the renderer, optionally flagged into a special mode via a query string. */
+function loadRenderer(win: BrowserWindow, query?: Record<string, string>): void {
   const target = resolveRendererTarget({
     devServerUrl: process.env['ELECTRON_RENDERER_URL'],
     indexHtmlPath: join(__dirname, '../renderer/index.html'),
   })
 
-  if (target.kind === 'url') void win.loadURL(target.url)
-  else void win.loadFile(target.path)
+  if (target.kind === 'url') {
+    const url = query ? `${target.url}?${new URLSearchParams(query).toString()}` : target.url
+    void win.loadURL(url)
+  } else {
+    void win.loadFile(target.path, query ? { query } : undefined)
+  }
 }
 
-app.whenReady().then(async () => {
-  // Bring the DR-004 encryption core online before showing UI. FAILS CLOSED:
-  // bootstrap() propagates any init failure (corrupted envelope, unavailable
-  // KEK, rejected SQLCipher key, migration error) rather than swallowing it —
-  // the app must never open an unencrypted-equivalent window silently.
-  try {
-    encryptionCore = await bootstrap()
-  } catch (error) {
-    console.error(
-      '[main] encryption core initialization failed - refusing to start unencrypted:',
-      error,
-    )
-    dialog.showErrorBox(
-      'LegalCombo cannot start',
-      'The encrypted local data store could not be initialized, so LegalCombo cannot start ' +
-        'safely. Please contact support if this problem persists.',
-    )
-    app.quit()
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow(
+    createMainWindowOptions({ preloadPath: join(__dirname, '../preload/index.js') }),
+  )
+  win.on('ready-to-show', () => win.show())
+  loadRenderer(win)
+  return win
+}
+
+/**
+ * Route the user into the recovery-code entry screen (DR-004 slot ②) instead of
+ * quitting. The renderer is flagged with `?recovery=1` so it mounts the
+ * disaster-recovery screen instead of the normal first-run/app UI.
+ */
+function createRecoveryWindow(): BrowserWindow {
+  const win = new BrowserWindow(
+    createMainWindowOptions({ preloadPath: join(__dirname, '../preload/index.js') }),
+  )
+  win.on('ready-to-show', () => win.show())
+  loadRenderer(win, { recovery: '1' })
+  return win
+}
+
+/** Finish startup once a verified encryption core (normal boot or recovered) is available. */
+function startApp(core: EncryptionCore): void {
+  if (appStarted) {
+    // See the appStarted doc comment: this path should be unreachable once
+    // the unlock handler is torn down after a successful recovery (below),
+    // but guard anyway rather than crash the process. The unused core's DEK
+    // is scrubbed rather than left for GC to reclaim.
+    core.dek.fill(0)
     return
   }
-
+  appStarted = true
+  encryptionCore = core
   registerDisclaimerIpc()
   // Recovery-code flow (DR-004 KEK slot ②). `getDek` reads the live DEK held in
   // the encryption core so the code can wrap it at issuance time.
@@ -60,6 +87,68 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+}
+
+app.whenReady().then(async () => {
+  // Bring the DR-004 encryption core online before showing UI. FAILS CLOSED:
+  // bootstrap() propagates any init failure (corrupted envelope, unavailable
+  // KEK, rejected SQLCipher key, migration error) rather than swallowing it —
+  // the app must never open an unencrypted-equivalent window silently.
+  try {
+    startApp(await bootstrap())
+    return
+  } catch (error) {
+    console.error(
+      '[main] encryption core initialization failed - attempting DR-004 slot ② recovery:',
+      error,
+    )
+
+    const userDataDir = app.getPath('userData')
+    if (!isRecoveryIssued(userDataDir)) {
+      // No recovery code was ever issued for this install: there is no path
+      // back into the encrypted store, so fail closed exactly as before.
+      dialog.showErrorBox(
+        'LegalCombo cannot start',
+        'The encrypted local data store could not be initialized, so LegalCombo cannot start ' +
+          'safely. Please contact support if this problem persists.',
+      )
+      app.quit()
+      return
+    }
+
+    // A recovery code exists: route into the recovery-code entry screen instead
+    // of quitting, so the user can unwrap the DEK from the code alone (AC#2).
+    const recoveryWin = createRecoveryWindow()
+    registerRecoveryUnlockIpc(ipcMain, {
+      recover: async (code) => {
+        const recoveredCore = await recoverEncryptionCore(userDataDir, code)
+        try {
+          startApp(recoveredCore)
+        } catch (error) {
+          // startApp() obtained a live DEK but resuming the app failed: scrub
+          // the raw key rather than leaving an un-zeroed copy for GC to
+          // reclaim, then let the caller surface the failure. This failure can
+          // come from anywhere in startApp() (BrowserWindow construction,
+          // registerDisclaimerIpc, registerRecoveryIpc) and its raw message may
+          // contain internal details (e.g. filesystem paths), so - just like
+          // recoverEncryptionCore()'s own store/migration failures - wrap it in
+          // RecoveryStoreError rather than rethrowing it verbatim. recoveryUnlockIpc
+          // maps RecoveryStoreError to a generic, user-safe message.
+          recoveredCore.dek.fill(0)
+          throw new RecoveryStoreError(
+            'Recovery code was correct, but resuming the app failed.',
+            { cause: error },
+          )
+        }
+        recoveryWin.close()
+        // The unlock channel is only for the boot-time recovery screen; once
+        // recovery has succeeded, tear it down so it can never be re-invoked
+        // (accidentally or by a compromised renderer) against the now-normal,
+        // already-running app.
+        ipcMain.removeHandler(RECOVERY_UNLOCK_CHANNEL)
+      },
+    })
+  }
 })
 
 app.on('window-all-closed', () => {

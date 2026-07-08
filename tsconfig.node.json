@@ -28,5 +28,8 @@
     "vitest.config.ts",
     "vitest.integration.config.ts",
     "playwright.config.ts"
-  ]
+  ],
+  // Renderer-only tests (import React/renderer-src code, need DOM lib) are
+  // typechecked as part of tsconfig.web.json instead.
+  "exclude": ["tests/unit/renderer/**"]
 }

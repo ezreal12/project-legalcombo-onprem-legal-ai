@@ -4,6 +4,7 @@ import {
   RECOVERY_DISPLAY_BODY,
   RECOVERY_SAVED_LABEL,
 } from '../recovery/text'
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap'
 import styles from './RecoveryCode.module.css'
 
 const TITLE_ID = 'recovery-display-title'
@@ -20,10 +21,13 @@ export interface RecoveryCodeDisplayProps {
  * `role="dialog"` + `aria-modal`, labelled/described by its title/body, the code
  * lives in an `aria-live="polite"` region so a screen reader announces it when it
  * appears, and initial focus lands on the sole "I have saved it" control so the
- * whole screen is reachable and operable by keyboard alone.
+ * whole screen is reachable and operable by keyboard alone. A Tab/Shift+Tab
+ * focus trap and restore-on-unmount (via {@link useDialogFocusTrap}) enforce the
+ * `aria-modal="true"` contract, matching DisclaimerModal.tsx.
  */
 export function RecoveryCodeDisplay({ code, onSaved }: RecoveryCodeDisplayProps): JSX.Element {
   const savedRef = useRef<HTMLButtonElement>(null)
+  const { dialogRef, handleKeyDown } = useDialogFocusTrap<HTMLDivElement>()
 
   useEffect(() => {
     savedRef.current?.focus()
@@ -32,11 +36,13 @@ export function RecoveryCodeDisplay({ code, onSaved }: RecoveryCodeDisplayProps)
   return (
     <div className={styles.overlay}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={TITLE_ID}
         aria-describedby={BODY_ID}
         className={styles.dialog}
+        onKeyDown={handleKeyDown}
       >
         <h2 id={TITLE_ID} className={styles.title}>
           {RECOVERY_DISPLAY_TITLE}
