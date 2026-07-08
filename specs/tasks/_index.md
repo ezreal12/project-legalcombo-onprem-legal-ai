@@ -49,7 +49,7 @@
 | TASK-024 | 설치단계 하드웨어 사양 자동감지 | M6 | Complete | TASK-012 |
 | TASK-025 | electron-builder 패키징(모델 내장) | M6 | Complete | TASK-012, TASK-006 |
 | TASK-026 | 설치단계 코퍼스 다운로드(진행률UI) | M6 | Complete | TASK-011, TASK-001 |
-| TASK-027 | 설치 마법사 전체 흐름 조립 | M6 | In Progress | TASK-024, TASK-025, TASK-026, TASK-004, TASK-003 |
+| TASK-027 | 설치 마법사 전체 흐름 조립 | M6 | Complete | TASK-024, TASK-025, TASK-026, TASK-004, TASK-003 |
 | TASK-028 | 클린 윈도우 VM 설치 검증 | M6 | Not Started | TASK-027 |
 
 ---
