@@ -1,15 +1,15 @@
 .notice {
   padding: 1rem 1.25rem;
-  border: 1px solid var(--gap-border, #c98a8a);
-  border-left: 4px solid var(--gap-accent, #b91c1c);
+  border: 1px solid #c98a8a;
+  border-left: 4px solid #b91c1c;
   border-radius: 12px;
-  background: var(--gap-bg, #fdf2f2);
+  background: #fdf2f2;
 }
 
 .heading {
   margin: 0 0 0.5rem;
   font-size: 1.05rem;
-  color: var(--gap-accent, #b91c1c);
+  color: #b91c1c;
 }
 
 .message {
@@ -41,12 +41,12 @@
 
 .altDesc {
   font-size: 0.85rem;
-  color: var(--muted, #5b616e);
+  color: #5b616e;
 }
 
 @media (prefers-color-scheme: dark) {
   .notice {
-    background: var(--gap-bg, #331717);
-    border-color: var(--gap-border, #5f2a2a);
+    background: #331717;
+    border-color: #5f2a2a;
   }
 }

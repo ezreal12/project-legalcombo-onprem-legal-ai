@@ -16,28 +16,30 @@
 
 .input {
   flex: 1;
+  min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border, #c4c8d0);
+  border: 1px solid #c4c8d0;
   border-radius: 8px;
   font-size: 1rem;
 }
 
 .input:focus-visible {
-  outline: 3px solid var(--focus, #2563eb);
+  outline: 3px solid #1d4ed8;
   outline-offset: 1px;
 }
 
 .button {
+  min-height: 2.75rem;
   padding: 0.6rem 1.1rem;
   border: none;
   border-radius: 8px;
-  background: var(--accent, #1d4ed8);
+  background: #1d4ed8;
   color: #fff;
   font-weight: 600;
   cursor: pointer;
 }
 
 .button:focus-visible {
-  outline: 3px solid var(--focus, #93c5fd);
+  outline: 3px solid #1d4ed8;
   outline-offset: 2px;
 }

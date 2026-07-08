@@ -3,10 +3,10 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.6rem 1rem;
-  border: 1px solid var(--warn-border, #e2b53c);
+  border: 1px solid #e2b53c;
   border-radius: 8px;
-  background: var(--warn-bg, #fdf6e3);
-  color: var(--warn-text, #7a5a00);
+  background: #fdf6e3;
+  color: #7a5a00;
   font-size: 0.9rem;
 }
 
@@ -16,8 +16,8 @@
 
 @media (prefers-color-scheme: dark) {
   .warning {
-    background: var(--warn-bg, #3a2f12);
-    color: var(--warn-text, #f2d68a);
-    border-color: var(--warn-border, #6b551d);
+    background: #3a2f12;
+    color: #f2d68a;
+    border-color: #6b551d;
   }
 }

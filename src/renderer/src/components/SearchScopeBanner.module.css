@@ -3,10 +3,10 @@
   flex-wrap: wrap;
   gap: 1.25rem;
   padding: 0.6rem 1rem;
-  border: 1px solid var(--border, #d6dae2);
-  border-left: 4px solid var(--accent, #1d4ed8);
+  border: 1px solid #d6dae2;
+  border-left: 4px solid #1d4ed8;
   border-radius: 8px;
-  background: var(--surface-alt, #f5f8ff);
+  background: #f5f8ff;
   font-size: 0.85rem;
 }
 
@@ -17,7 +17,7 @@
 }
 
 .fieldLabel {
-  color: var(--muted, #5b616e);
+  color: #5b616e;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -29,7 +29,7 @@
 
 @media (prefers-color-scheme: dark) {
   .banner {
-    background: var(--surface-alt, #16203a);
-    border-color: var(--border, #333a46);
+    background: #16203a;
+    border-color: #333a46;
   }
 }

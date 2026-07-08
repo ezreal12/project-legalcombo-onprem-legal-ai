@@ -11,7 +11,7 @@ import type { ResearchCitation } from '../../../shared/rag/research'
 import type { ExpandedHit } from '../../../shared/rag/search'
 import type { ParsedCitation } from '../../../shared/rag/citationVerification'
 import { parseCitations } from '../citations/parseCitations'
-import { normalizeReporter, normalizeCaseName, normalizeStatuteKey } from '../citations/normalize'
+import { citationKeysForMetadata } from '../citations/citationKeys'
 
 /**
  * Build the clickable citation sources for an answer. Only citations that
@@ -45,18 +45,18 @@ interface HitIndex {
   readonly statutes: Map<string, ExpandedHit>
 }
 
-/** Fold hits into per-kind key→hit maps mirroring `buildCitationRegistry`. */
+/** Fold hits into per-kind key→hit maps, keyed identically to `buildCitationRegistry`
+ *  via the shared {@link citationKeysForMetadata} helper. */
 function indexHits(hits: ExpandedHit[]): HitIndex {
   const reporters = new Map<string, ExpandedHit>()
   const caseNames = new Map<string, ExpandedHit>()
   const statutes = new Map<string, ExpandedHit>()
 
   for (const hit of hits) {
-    const meta = hit.metadata
-    for (const citation of meta.citations) reporters.set(normalizeReporter(citation), hit)
-    if (meta.corpusType === 'caselaw') caseNames.set(normalizeCaseName(meta.documentTitle), hit)
-    if (meta.corpusType === 'statute' && meta.structure && meta.sectionNumber) {
-      statutes.set(normalizeStatuteKey(meta.structure.codeName, meta.sectionNumber), hit)
+    for (const { kind, key } of citationKeysForMetadata(hit.metadata)) {
+      if (kind === 'reporter') reporters.set(key, hit)
+      else if (kind === 'caseName') caseNames.set(key, hit)
+      else statutes.set(key, hit)
     }
   }
   return { reporters, caseNames, statutes }
