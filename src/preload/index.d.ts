@@ -1,5 +1,11 @@
 import type { DisclaimerState } from '../shared/disclaimerConfig'
 import type { InstallHardwareReport } from '../shared/llm/installHardware'
+import type {
+  RecoveryStatus,
+  RecoveryIssueResult,
+  RecoverySubmitResult,
+  RecoveryUnlockResult,
+} from '../shared/recoveryIpcChannels'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -26,11 +32,20 @@ export interface ErrorLogApi {
   readonly createReport: () => Promise<ReportOutcome>
 }
 
+export interface RecoveryApi {
+  readonly status: () => Promise<RecoveryStatus>
+  readonly issue: () => Promise<RecoveryIssueResult>
+  readonly submit: (code: string) => Promise<RecoverySubmitResult>
+  /** Boot-time disaster recovery: success resumes the app with the recovered DEK. */
+  readonly unlock: (code: string) => Promise<RecoveryUnlockResult>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
   readonly install: InstallApi
   readonly errorLog: ErrorLogApi
+  readonly recovery: RecoveryApi
 }
 
 declare global {

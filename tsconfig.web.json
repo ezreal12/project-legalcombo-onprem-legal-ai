@@ -23,6 +23,9 @@
     "src/renderer/**/*.ts",
     "src/renderer/**/*.tsx",
     "src/preload/**/*.d.ts",
-    "src/shared/**/*.ts"
+    "src/shared/**/*.ts",
+    "tests/unit/renderer/**/*.ts",
+    "tests/unit/renderer/**/*.tsx",
+    "tests/unit/setup/**/*.ts"
   ]
 }

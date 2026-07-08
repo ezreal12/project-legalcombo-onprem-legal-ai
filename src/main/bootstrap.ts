@@ -2,6 +2,7 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import { EnvelopeMetadataStore } from './crypto/metadataStore'
 import { KeyManager } from './crypto/keyManager'
 import { SafeStorageKekProvider, type SafeStorageLike } from './crypto/safeStorageKekProvider'
+import { recoverDekWithCode } from './crypto/recoveryService'
 import { getAuditDb } from './db/sqlcipher'
 import { runMigrations } from './db/migrate'
 
@@ -16,6 +17,23 @@ export interface EncryptionCore {
   db: DatabaseType
   /** The raw DEK, held only for as long as the process needs it. */
   dek: Buffer
+}
+
+/**
+ * Raised by {@link recoverEncryptionCore} when the recovery code itself was
+ * correct (the DEK unwrapped successfully) but bringing up the encrypted
+ * store afterwards failed (e.g. a SQLCipher open error or a migration
+ * failure). Kept distinct from the user-safe "malformed / incorrect code"
+ * errors thrown by {@link recoverDekWithCode} so callers (the unlock IPC
+ * handler) can show a generic message for this case instead of forwarding
+ * internal details — such as filesystem paths — to the renderer.
+ */
+export class RecoveryStoreError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message)
+    this.name = 'RecoveryStoreError'
+    if (options?.cause !== undefined) this.cause = options.cause
+  }
 }
 
 /**
@@ -38,6 +56,39 @@ export async function initializeEncryptionCore(
   runMigrations(db)
 
   return { db, dek }
+}
+
+/**
+ * Disaster recovery (DR-004 slot ②): bring the SAME encryption core online using
+ * only a user-entered recovery code, for the case where slot ① (the OS
+ * credential store) is unavailable/lost and {@link initializeEncryptionCore}
+ * cannot proceed. Unlike the IPC-level "confirm you saved it" check performed
+ * during first-run setup, this does not discard the recovered DEK: it opens the
+ * SQLCipher audit store with it and runs migrations, so the caller gets back a
+ * fully usable {@link EncryptionCore} — not just proof that unwrap works.
+ *
+ * Throws the same clear, user-safe errors as {@link recoverDekWithCode}
+ * (malformed / incorrect code) so the caller can surface them to the user and
+ * let them retry rather than crashing.
+ */
+export async function recoverEncryptionCore(
+  userDataDir: string,
+  recoveryCode: string,
+): Promise<EncryptionCore> {
+  const dek = await recoverDekWithCode(userDataDir, recoveryCode)
+  try {
+    const db = getAuditDb({ userDataDir, rawKey: dek })
+    runMigrations(db)
+    return { db, dek }
+  } catch (error) {
+    // The code was correct (we got past recoverDekWithCode) but opening the
+    // store or migrating it failed. Wrap it so it's distinguishable from a
+    // bad-code error by callers that need to avoid leaking internal details.
+    throw new RecoveryStoreError(
+      'Recovery code was correct, but opening the encrypted store failed.',
+      { cause: error },
+    )
+  }
 }
 
 /**
