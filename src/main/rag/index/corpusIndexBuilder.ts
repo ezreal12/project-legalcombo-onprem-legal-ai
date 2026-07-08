@@ -23,6 +23,7 @@ import {
   type IndexFs,
 } from './atomicSwap'
 import { PeakRssSampler, type BuildReport, type Clock, type MemoryReader } from './buildReport'
+import { ReconciliationAbortedError, type ReconcileGate } from '../reconcile'
 import { computeIvfPqParams } from './indexParams'
 import type { LanceBinding, LanceTable } from './lanceBinding'
 import { FTS_COLUMN, VECTOR_COLUMN, buildLanceSchema, toIndexRecord } from './lanceSchema'
@@ -49,6 +50,15 @@ export interface BuildCorpusIndexOptions {
   wallClock?: () => Date
   /** Embedding dimension; defaults to the Qwen3 embedding model's. */
   dim?: number
+  /**
+   * Optional integrity-reconciliation gate (TASK-011). When supplied it runs
+   * after the staging build is fully indexed but BEFORE the pointer flip: on a
+   * 'pass' verdict the flip proceeds as normal, on 'fail' the rejected staging
+   * build is pruned and a ReconciliationAbortedError is thrown, leaving the
+   * previous live corpus untouched (zero service interruption). Absent = the
+   * unchanged TASK-010 behavior.
+   */
+  reconcile?: ReconcileGate
 }
 
 export async function buildCorpusIndex(options: BuildCorpusIndexOptions): Promise<BuildReport> {
@@ -64,6 +74,7 @@ export async function buildCorpusIndex(options: BuildCorpusIndexOptions): Promis
     memoryReader,
     wallClock = () => new Date(),
     dim = EMBEDDING_MODEL.dimensions,
+    reconcile,
   } = options
 
   const sampler = new PeakRssSampler(memoryReader)
@@ -136,6 +147,19 @@ export async function buildCorpusIndex(options: BuildCorpusIndexOptions): Promis
       `embedMs=${embedDurationMs} indexMs=${indexDurationMs} totalMs=${report.totalDurationMs} ` +
       `peakRssBytes=${report.peakRssBytes}`,
   )
+
+  // Integrity-reconciliation gate (TASK-011): the last checkpoint before the
+  // pointer flip. On failure, prune the rejected staging build and abort
+  // WITHOUT flipping, so the previous live pointer/build is left entirely
+  // intact — the "keep previous corpus on failure" invariant, reusing the
+  // existing no-partial-swap guarantee verbatim.
+  if (reconcile) {
+    const reconciliation = await reconcile({ ingestRunId, versionTag, previous })
+    if (reconciliation.verdict === 'fail') {
+      await pruneStaleBuilds(indexRoot, previous ? [previous.ingestRunId] : [], fs)
+      throw new ReconciliationAbortedError(reconciliation)
+    }
+  }
 
   // Flip the live pointer — only now, after a fully-built + indexed table.
   const pointer: CurrentPointer = { ingestRunId, versionTag, path: stagingPath, builtAt, report }

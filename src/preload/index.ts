@@ -11,6 +11,11 @@ import {
   RECOVERY_SUBMIT_CHANNEL,
   RECOVERY_UNLOCK_CHANNEL,
 } from '../shared/recoveryIpcChannels'
+import {
+  MATTER_CREATE_CHANNEL,
+  MATTER_LIST_CHANNEL,
+  MATTER_DELETE_CHANNEL,
+} from '../shared/matterIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -36,5 +41,10 @@ contextBridge.exposeInMainWorld('appShell', {
     // Boot-time disaster recovery (DR-004 slot ②): unlike `submit`, success here
     // actually resumes the app into a running encryption core.
     unlock: (code: string) => ipcRenderer.invoke(RECOVERY_UNLOCK_CHANNEL, code),
+  },
+  matter: {
+    create: (title: string) => ipcRenderer.invoke(MATTER_CREATE_CHANNEL, title),
+    list: () => ipcRenderer.invoke(MATTER_LIST_CHANNEL),
+    delete: (matterId: string) => ipcRenderer.invoke(MATTER_DELETE_CHANNEL, matterId),
   },
 })

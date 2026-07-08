@@ -23,3 +23,21 @@ export { nodeIndexFs } from './nodeIndexFs'
 export type { LanceBinding, LanceConnection, LanceTable, HybridQuery, LanceRow } from './lanceBinding'
 export { buildLanceSchema, toIndexRecord, metadataFromRecord, VECTOR_COLUMN, FTS_COLUMN } from './lanceSchema'
 export type { IndexRecord } from './lanceSchema'
+// Re-export the reconciliation gate surface (TASK-011) as a convenience so the
+// index module's consumers can wire the pre-swap integrity gate from one place.
+export {
+  createReconcileGate,
+  createLiveRefetch,
+  ReconciliationAbortedError,
+  RECONCILIATION_DIR,
+  STATUTE_RECONCILE_SAMPLES,
+  DEFAULT_COUNT_CHECK_CONFIG,
+} from '../reconcile'
+export type {
+  ReconcileGate,
+  ReconcileGateContext,
+  ReconcileGateOptions,
+  ReconciliationReport,
+  CountCheckResult,
+  SampleDiffResult,
+} from '../reconcile'

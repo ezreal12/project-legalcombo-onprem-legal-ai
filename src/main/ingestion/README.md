@@ -131,7 +131,10 @@ documents (seeded/deterministic). Confirm the previews are real opinion prose.
   + recorded `textSourceField` keep the pipeline tolerant to upstream drift (which
   TASK-011 is designed to catch).
 - Cluster-vs-opinion count ambiguity in the reference numbers is handled by recording
-  **both** granularities in the manifest.
+  **both** granularities in the manifest. The manifest's `perCourtCounts` is the input
+  to the TASK-011 reconciliation count check (`src/main/rag/reconcile/`), which compares
+  each court's **opinion** count against the previous good snapshot and halts the index
+  swap on a sharp drop/spike.
 - The three runtime libs (`csv-parse`, `unbzip2-stream`, `html-entities`) are in
   `dependencies` (not `devDependencies`) so electron-builder ships them (they are
   externalized from the main bundle). All are pure-JS, offline, no native builds.

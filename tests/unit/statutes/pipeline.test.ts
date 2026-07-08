@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
 import { runIngestion } from '../../../src/main/ingestion/statutes/pipeline'
 import type { HttpFetch, HttpResponse } from '../../../src/main/ingestion/statutes/download'
+import { parseManifest } from '../../../src/main/ingestion/statutes/manifest'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const rawManifest = JSON.parse(readFileSync(join(here, '../../fixtures/statutes/StatuteCodeDownloads.json'), 'utf8'))
@@ -166,5 +167,23 @@ describe('runIngestion', () => {
     expect(others.every((c) => c.sectionCount >= 1)).toBe(true)
     // No partial/corrupt documents from the failed code leak into the output.
     expect(documents.some((d) => d.structure.code === badCode.code)).toBe(false)
+  })
+
+  it('skips its own manifest fetch when the caller already fetched entries elsewhere', async () => {
+    const entries = parseManifest(rawManifest).filter((e) => e.code === 'PE')
+    let manifestFetches = 0
+    const trackedHttp: HttpFetch = async (url) => {
+      if (url.endsWith('.json')) manifestFetches++
+      return http(url)
+    }
+
+    const { coverage } = await runIngestion(trackedHttp, {
+      retrievedAt: '2026-07-07T00:00:00.000Z',
+      entries,
+    })
+
+    expect(manifestFetches).toBe(0)
+    expect(coverage).toHaveLength(1)
+    expect(coverage[0].code).toBe('PE')
   })
 })

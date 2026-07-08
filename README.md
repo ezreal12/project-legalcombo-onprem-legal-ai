@@ -78,7 +78,7 @@ npm run build:unpack   # unpacked app under release/ (works on any OS, no Wine)
 npm run dist:win       # NSIS .exe installer — Windows host, or Linux + Wine only
 ```
 
-The Windows NSIS installer target is configured in `electron-builder.yml`. Producing the
+The Windows NSIS installer target is configured in `electron-builder.ts`. Producing the
 `.exe` requires a Windows runner (or Linux with Wine); `build:unpack` validates packaging
 locally without either.
 

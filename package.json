@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
-    "build:unpack": "npm run build && electron-builder --dir",
-    "dist:win": "npm run build && electron-builder --win --publish never",
+    "build:unpack": "npm run build && electron-builder --dir --config electron-builder.ts",
+    "dist:win": "npm run build && electron-builder --win --publish never --config electron-builder.ts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
