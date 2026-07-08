@@ -44,7 +44,7 @@
 | TASK-019 | 감사로그 검색+내보내기 UI | M4 | Not Started | TASK-017, TASK-018 |
 | TASK-020 | 매터 CRUD+매터별 sqlite-vec 저장소 | M5 | Complete | TASK-006, TASK-002 |
 | TASK-021 | 문서 업로드+파싱+libsodium 암호화 | M5 | Complete | TASK-020 |
-| TASK-022 | 매터 범위 질의 통합 | M5 | In Progress | TASK-021, TASK-013 |
+| TASK-022 | 매터 범위 질의 통합 | M5 | Complete | TASK-021, TASK-013 |
 | TASK-023 | 매터 격리 검증 테스트 | M5 | Not Started | TASK-022 |
 | TASK-024 | 설치단계 하드웨어 사양 자동감지 | M6 | Complete | TASK-012 |
 | TASK-025 | electron-builder 패키징(모델 내장) | M6 | Complete | TASK-012, TASK-006 |
