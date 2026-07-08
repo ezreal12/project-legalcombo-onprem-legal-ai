@@ -71,7 +71,12 @@ function downloadOnce(
 
     const req = lib.get(url, { headers }, (res) => {
       const status = res.statusCode ?? 0
-      if (status >= 400) {
+      // Only 200 (full body) and 206 (Range honored) are ever treated as a successful
+      // transfer. Node's http/https `.get()` does not auto-follow redirects, so a bare
+      // `status >= 400` check would fall through on any other response — most notably a
+      // 3xx redirect, whose (typically small, HTML/XML) body would otherwise be streamed
+      // straight to disk and accepted as if it were the multi-GB bulk file.
+      if (status !== 200 && status !== 206) {
         res.resume()
         reject(new Error(`HTTP ${status} for ${url}`))
         return

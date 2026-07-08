@@ -129,6 +129,16 @@ async function writeNdjson(
   return count
 }
 
+/**
+ * Records each bulk file's sha256 in the ingest manifest for provenance/reproducibility
+ * (so a later run can prove which exact bytes were ingested). This is NOT a security
+ * integrity check: CourtListener does not publish a signed/trusted checksum manifest for
+ * these quarterly bulk exports, so there is no known-good hash to verify the download
+ * against — `downloadFile`'s `expectedSha256` option exists for exactly that purpose but
+ * is intentionally unused here until such a trusted source exists. The only integrity
+ * guarantee for these transfers today is TLS transport security plus the accepted-status
+ * (200/206) and Content-Length checks in download.ts.
+ */
 async function hashTableFiles(
   tablePaths: Record<CaselawTable, string>,
   snapshotDate: string,

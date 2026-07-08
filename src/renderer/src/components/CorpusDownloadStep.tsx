@@ -70,7 +70,12 @@ export function CorpusDownloadStepView({
       {phase === 'running' && <RunningView progress={progress} />}
 
       {phase === 'complete' && (
-        <div className={styles.complete} data-testid="corpus-complete">
+        <div
+          className={styles.complete}
+          role="status"
+          aria-live="polite"
+          data-testid="corpus-complete"
+        >
           <p className={styles.completeLabel}>{CORPUS_COMPLETE_LABEL}</p>
           <p className={styles.lastUpdated}>
             최종 갱신:{' '}
@@ -101,13 +106,17 @@ function RunningView({ progress }: { progress: CorpusProgress | null }): JSX.Ele
 
   return (
     <div className={styles.running}>
-      <p className={styles.phaseLabel}>{phaseLabel(progress)}</p>
+      <p id="corpus-phase-label" className={styles.phaseLabel}>
+        {phaseLabel(progress)}
+      </p>
       {/* A determinate <progress> exposes value to assistive tech; omitting value makes it
-          indeterminate for the short, unquantified reconcile check. */}
+          indeterminate for the short, unquantified reconcile check. aria-labelledby gives
+          it an accessible name (what is being downloaded/indexed), not just a bare percent. */}
       <progress
         className={styles.progress}
         data-testid="corpus-progress"
         max={100}
+        aria-labelledby="corpus-phase-label"
         {...(percent !== null ? { value: percent, 'aria-valuenow': percent } : {})}
       />
       {percent !== null && (

@@ -149,4 +149,25 @@ describe('registerCorpusIpc', () => {
     expect(runCount).toBe(2)
     expect(handlers.get(CORPUS_GET_STATE_CHANNEL)!()).toMatchObject({ phase: 'complete' })
   })
+
+  it('recovers from a run that resolves without emitting a terminal event (crashed utility process)', async () => {
+    const { handlers, ipc } = makeIpc()
+    const broadcast = vi.fn()
+    registerCorpusIpc(ipc, {
+      readFreshness: () => ({ lastUpdatedAt: null }),
+      broadcast,
+      // Simulates the child process dying (e.g. OOM/crash) before posting any
+      // progress message: `run` resolves on process exit without ever calling `emit`.
+      run: async () => {},
+    })
+
+    handlers.get(CORPUS_START_CHANNEL)!()
+    // Flush the microtask queue so `run`'s resolution and its follow-up handling settle.
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(handlers.get(CORPUS_GET_STATE_CHANNEL)!()).toMatchObject({ phase: 'error' })
+    expect(broadcast).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'error', retriable: true }),
+    )
+  })
 })

@@ -71,7 +71,20 @@ export function registerCorpusIpc(ipc: IpcHandleRegistrar, deps: CorpusIpcDeps):
     }
 
     // Detached: the run streams its own terminal state via `emit`; the ack returns now.
-    void deps.run(emit)
+    // If `run` resolves without ever having delivered a terminal complete/error event
+    // (e.g. the utility process crashed/OOMed before posting any message), `running`
+    // would otherwise stay true forever — freezing the UI and permanently blocking both
+    // start and retry (see launch()'s idempotency guard above). Detect that and
+    // synthesize a retriable error so the state machine always reaches a terminal state.
+    void deps.run(emit).then(() => {
+      if (running) {
+        emit({
+          phase: 'error',
+          message: 'corpus install process exited unexpectedly',
+          retriable: true,
+        })
+      }
+    })
     return { started: true }
   }
 

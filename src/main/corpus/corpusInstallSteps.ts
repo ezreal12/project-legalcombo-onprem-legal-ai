@@ -78,6 +78,10 @@ async function downloadCaselawCorpus(
   for (let i = 0; i < files.length; i++) {
     const file = files[i]
     const dest = join(downloadsDir, file.name)
+    // No `expectedSha256` is passed: CourtListener does not publish a trusted checksum
+    // manifest for these quarterly bulk exports, so there is nothing known-good to verify
+    // against yet. The resulting hash is still recorded (see hashTableFiles in
+    // courtlistener.ts) for provenance, not as an integrity check.
     const result = await downloadFile(file.url, dest, {
       onProgress: ({ receivedBytes, totalBytes }) => {
         const fileFraction = totalBytes && totalBytes > 0 ? receivedBytes / totalBytes : 0

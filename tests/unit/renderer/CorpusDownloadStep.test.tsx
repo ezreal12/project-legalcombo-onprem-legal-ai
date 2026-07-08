@@ -50,6 +50,18 @@ describe('CorpusDownloadStepView', () => {
     expect(screen.getByTestId('corpus-eta')).toHaveTextContent('30초')
   })
 
+  it('associates the progress bar with the phase label as its accessible name', () => {
+    renderView({
+      phase: 'running',
+      progress: { phase: 'caselaw-download', receivedBytes: 5, totalBytes: 10, percent: 50, etaSeconds: 30 },
+    })
+
+    const bar = screen.getByTestId('corpus-progress')
+    const labelledBy = bar.getAttribute('aria-labelledby')
+    expect(labelledBy).toBeTruthy()
+    expect(document.getElementById(labelledBy!)).toHaveTextContent('다운로드')
+  })
+
   it('exposes a polite live region announcing the current coarse milestone', () => {
     renderView({
       phase: 'running',
@@ -73,9 +85,16 @@ describe('CorpusDownloadStepView', () => {
   it('announces completion with the last-updated timestamp and hides the start control', () => {
     renderView({ phase: 'complete', lastUpdatedAt: '2026-07-08T00:00:00.000Z' })
 
-    expect(screen.getByTestId('corpus-complete')).toBeInTheDocument()
+    const complete = screen.getByTestId('corpus-complete')
+    expect(complete).toBeInTheDocument()
     expect(screen.getByTestId('corpus-last-updated')).not.toHaveTextContent('—')
     expect(screen.queryByTestId('corpus-start')).toBeNull()
+
+    // The 'running' phase's live region unmounts in the same render as the transition to
+    // 'complete' (React batches setProgress+setPhase), so completion must be announced by
+    // its own live region on mount, independent of RunningView's.
+    expect(complete).toHaveAttribute('role', 'status')
+    expect(complete).toHaveAttribute('aria-live', 'polite')
   })
 
   it('surfaces a failure in an assertive alert with a retry control', async () => {

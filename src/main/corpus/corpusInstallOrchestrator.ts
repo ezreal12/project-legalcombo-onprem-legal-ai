@@ -63,17 +63,35 @@ export interface CorpusInstallDeps {
  * the download resumes from on-disk bytes, statute re-ingest is idempotent, and a failed
  * reconcile leaves the previous corpus live — so the UI can always offer "retry".
  */
+/**
+ * Minimum wall-clock gap between emitted `caselaw-download` events. The raw byte stream
+ * fires its onProgress callback once per socket chunk (tens to hundreds of thousands of
+ * times for a multi-GB file); without a gate every one of those would become its own
+ * utility→main→renderer IPC hop and React re-render. 200ms caps that to a few dozen
+ * events per file while still reading as smooth, continuous progress to a user.
+ */
+const DOWNLOAD_PROGRESS_THROTTLE_MS = 200
+
 export async function runCorpusInstall(deps: CorpusInstallDeps): Promise<void> {
   const startedAt = deps.clock()
 
   try {
+    let lastEmitAt: number | null = null
     await deps.steps.downloadCaselaw(({ receivedBytes, totalBytes }) => {
+      const now = deps.clock()
+      const isFinal = totalBytes !== null && receivedBytes >= totalBytes
+      // Always emit the first sample (so the UI has something to show immediately) and
+      // the final one (so completion is never dropped by the throttle window).
+      if (lastEmitAt !== null && now - lastEmitAt < DOWNLOAD_PROGRESS_THROTTLE_MS && !isFinal) {
+        return
+      }
+      lastEmitAt = now
       deps.emit({
         phase: 'caselaw-download',
         receivedBytes,
         totalBytes,
         percent: computePercent(receivedBytes, totalBytes),
-        etaSeconds: estimateEta(receivedBytes, totalBytes, deps.clock() - startedAt),
+        etaSeconds: estimateEta(receivedBytes, totalBytes, now - startedAt),
       })
     })
 

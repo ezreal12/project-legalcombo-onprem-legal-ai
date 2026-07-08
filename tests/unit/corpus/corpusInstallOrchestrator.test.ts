@@ -75,6 +75,32 @@ describe('runCorpusInstall', () => {
     })
   })
 
+  it('throttles rapid caselaw-download progress events by wall-clock time, always flushing the final byte count', async () => {
+    const setNowRef = { fn: (_ms: number) => {} }
+    const steps: CorpusInstallSteps = {
+      downloadCaselaw: async (onProgress) => {
+        setNowRef.fn(0)
+        onProgress({ receivedBytes: 100, totalBytes: 1000 }) // t=0ms: first event, always emitted
+        setNowRef.fn(50)
+        onProgress({ receivedBytes: 200, totalBytes: 1000 }) // t=50ms: within throttle window, dropped
+        setNowRef.fn(90)
+        onProgress({ receivedBytes: 300, totalBytes: 1000 }) // t=90ms: still within window, dropped
+        setNowRef.fn(250)
+        onProgress({ receivedBytes: 400, totalBytes: 1000 }) // t=250ms: window elapsed, emitted
+        setNowRef.fn(260)
+        onProgress({ receivedBytes: 1000, totalBytes: 1000 }) // t=260ms: final byte, always emitted
+      },
+      buildIndex: async () => {},
+    }
+    const { deps, emitted, setNow } = makeDeps(steps)
+    setNowRef.fn = setNow
+
+    await runCorpusInstall(deps)
+
+    const downloadEvents = emitted.filter((e) => e.phase === 'caselaw-download')
+    expect(downloadEvents.map((e) => e.receivedBytes)).toEqual([100, 400, 1000])
+  })
+
   it('computes index percent from codes completed', async () => {
     const steps: CorpusInstallSteps = {
       downloadCaselaw: async () => {},

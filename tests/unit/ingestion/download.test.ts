@@ -124,6 +124,19 @@ describe('downloadFile', () => {
     await expect(downloadFile(url, dest, { retries: 0 })).rejects.toThrow(/HTTP 404/)
   })
 
+  it('rejects a redirect response instead of writing its (wrong) body to disk', async () => {
+    const url = await listen((_req, res) => {
+      // Node's http/https .get() does not auto-follow redirects; a 3xx response body
+      // (typically a small HTML/XML redirect page, not the bulk file) must never be
+      // silently accepted as a successful download.
+      res.writeHead(302, { Location: 'https://example.invalid/moved', 'Content-Length': '5' })
+      res.end('moved')
+    })
+    const dest = join(tmp, 'out.bin')
+
+    await expect(downloadFile(url, dest, { retries: 0 })).rejects.toThrow(/HTTP 302/)
+  })
+
   // The Content-Length-mismatch-without-error branch (download.ts's
   // `received < contentLength` check on a clean `ws.finish`) is covered
   // separately in download.contentLengthMismatch.test.ts: verified directly
