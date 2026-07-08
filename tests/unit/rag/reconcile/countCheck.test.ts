@@ -59,4 +59,13 @@ describe('checkCourtCounts', () => {
     // The new court is still recorded in the deltas for audit.
     expect(result.deltas.some((d) => d.court === 'texcrimapp')).toBe(true)
   })
+
+  it('does not flag a court whose previous snapshot had zero opinions — no baseline to compute a ratio against', () => {
+    const result = checkCourtCounts(counts({ tex: 5 }), counts({ tex: 0 }), CONFIG)
+
+    expect(result.verdict).toBe('pass')
+    expect(result.failures).toEqual([])
+    const delta = result.deltas.find((d) => d.court === 'tex')
+    expect(delta).toEqual({ court: 'tex', previousOpinions: 0, currentOpinions: 5, ratio: null })
+  })
 })

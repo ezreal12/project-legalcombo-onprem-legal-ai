@@ -1,6 +1,6 @@
 import type { IngestedStatuteDocument } from '../../../shared/ingestion/document'
 import { fetchManifest, downloadCodeZip, type HttpFetch } from './download'
-import { buildZipUrl } from './manifest'
+import { buildZipUrl, type CodeEntry } from './manifest'
 import { parseChapterHtml } from './parse'
 import { toStatuteDocument } from './toDocument'
 
@@ -49,6 +49,12 @@ export interface IngestionOptions {
     documents: IngestedStatuteDocument[],
     coverage: CoverageReport,
   ) => void | Promise<void>
+  // Pre-fetched manifest entries. When supplied, runIngestion downloads/parses
+  // these directly instead of calling fetchManifest itself — lets a caller
+  // that already fetched the manifest for another purpose (e.g. the
+  // index-build CLI's reconciliation gate, TASK-011) avoid a duplicate
+  // network round trip for the same immutable-for-the-run data.
+  entries?: CodeEntry[]
 }
 
 // Number of codes downloaded concurrently. Download is I/O-bound (network
@@ -91,7 +97,7 @@ async function forEachWithConcurrency<T>(
 // interactive UI.
 export async function runIngestion(http: HttpFetch, options: IngestionOptions = {}): Promise<IngestionResult> {
   const retrievedAt = options.retrievedAt ?? new Date().toISOString()
-  const entries = await fetchManifest(http)
+  const entries = options.entries ?? (await fetchManifest(http))
 
   const perCode: { documents: IngestedStatuteDocument[]; coverage: CoverageReport }[] = new Array(
     entries.length,

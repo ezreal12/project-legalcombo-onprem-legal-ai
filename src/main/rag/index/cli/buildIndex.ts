@@ -23,9 +23,10 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { createInterface } from 'node:readline'
 import { detectCpuFeatures } from '../../../llm/hardwareProbe'
-import { compactTimestamp, type PerCourtCounts } from '../../../ingestion/common/versioning'
+import { compactTimestamp } from '../../../ingestion/common/versioning'
 import { fetchManifest } from '../../../ingestion/statutes/download'
 import { runIngestion } from '../../../ingestion/statutes/pipeline'
+import type { CodeEntry } from '../../../ingestion/statutes/manifest'
 import { chunkDocument } from '../../chunking/chunkDocument'
 import { resolveBuildTarget } from '../../../../shared/llm/cpuFeatures'
 import { resolveEmbeddingModelPath } from '../../../../shared/llm/modelCatalog'
@@ -34,27 +35,12 @@ import { nodeLlamaCppBinding } from '../../../../utility/llm/nodeLlamaCppBinding
 import type { IngestedDocument, IngestedStatuteDocument } from '../../../../shared/ingestion/document'
 import type { Chunk } from '../../../../shared/rag/chunk'
 import { buildCorpusIndex } from '../corpusIndexBuilder'
-import { readCurrentPointer } from '../atomicSwap'
 import { nodeIndexFs } from '../nodeIndexFs'
 import { nodeLanceBinding } from '../nodeLanceBinding'
-import {
-  DEFAULT_COUNT_CHECK_CONFIG,
-  RECONCILIATION_DIR,
-  ReconciliationAbortedError,
-  createLiveRefetch,
-  createReconcileGate,
-  STATUTE_RECONCILE_SAMPLES,
-  type LocalSection,
-  type ReconcileGate,
-  type ReconciliationReport,
-} from '../../reconcile'
+import { RECONCILIATION_DIR, ReconciliationAbortedError, STATUTE_RECONCILE_SAMPLES, type LocalSection, type ReconciliationReport } from '../../reconcile'
 import { parseBuildIndexArgs } from './args'
 import { BoundedQueue } from './boundedQueue'
-
-/** Key a captured local section by its (code, sectionNumber) sample identity. */
-function sampleKey(code: string, sectionNumber: string): string {
-  return `${code}\t${sectionNumber}`
-}
+import { buildReconcileGate, sampleKey } from './reconcileGate'
 
 async function main(): Promise<void> {
   const opts = parseBuildIndexArgs(process.argv.slice(2))
@@ -81,14 +67,32 @@ async function main(): Promise<void> {
     if (sampleKeys.has(key)) sampledLocal.set(key, { catchline: doc.catchline, text: doc.fullText })
   }
 
-  const reconcile = await buildReconcileGate(opts.indexOut, opts.corpus, caselawRunId, opts.limit, sampledLocal)
-
+  // Everything from here on (including the manifest fetch and reconcile-gate
+  // assembly, both of which do real I/O and can throw) runs inside the
+  // try/finally so the just-loaded embedder is always unloaded, even if
+  // wiring the reconcile gate fails before buildCorpusIndex ever starts.
   try {
+    // Fetched once and shared by both the reconcile gate's live refetch and
+    // statute ingestion, instead of each independently fetching the same
+    // immutable-for-the-run TLC manifest (see IngestionOptions.entries).
+    const manifestEntries = await fetchManifest((url) => fetch(url))
+
+    const reconcile = await buildReconcileGate({
+      indexOut: opts.indexOut,
+      corpus: opts.corpus,
+      caselawRunId,
+      limit: opts.limit,
+      sampledLocal,
+      manifestEntries,
+      http: (url) => fetch(url),
+      fs: nodeIndexFs,
+    })
+
     const report = await buildCorpusIndex({
       indexRoot: opts.indexOut,
       ingestRunId,
       versionTag: caselawRunId,
-      chunks: streamChunks(opts.corpus, caselawRunId, captureStatute, opts.limit),
+      chunks: streamChunks(opts.corpus, caselawRunId, captureStatute, manifestEntries, opts.limit),
       embedder,
       binding: nodeLanceBinding,
       fs: nodeIndexFs,
@@ -114,38 +118,6 @@ async function main(): Promise<void> {
   }
 }
 
-// Builds the integrity-reconciliation gate for a full build. Returns undefined
-// for a bounded --limit run: a limit truncates the statute stream, so the
-// local-sample capture would be incomplete and produce spurious missing-local
-// failures — reconciliation is a full-build quality gate, not a smoke-slice one.
-async function buildReconcileGate(
-  indexOut: string,
-  corpus: string,
-  caselawRunId: string,
-  limit: number | undefined,
-  sampledLocal: Map<string, LocalSection>,
-): Promise<ReconcileGate | undefined> {
-  if (limit !== undefined) return undefined
-
-  const currentCaselawCounts = await readCaselawPerCourtCounts(corpus, caselawRunId)
-  const previousCaselawCounts = await readPreviousCaselawCounts(indexOut)
-  const manifestEntries = await fetchManifest((url) => fetch(url))
-
-  return createReconcileGate({
-    fs: nodeIndexFs,
-    indexRoot: indexOut,
-    currentCaselawCounts,
-    previousCaselawCounts,
-    countConfig: DEFAULT_COUNT_CHECK_CONFIG,
-    samples: STATUTE_RECONCILE_SAMPLES,
-    // sampledLocal is populated live by readStatuteDocuments as the build
-    // streams; the gate reads it at flip time, by which point every statute
-    // document has passed through.
-    localLookup: (s) => sampledLocal.get(sampleKey(s.code, s.sectionNumber)) ?? null,
-    refetch: createLiveRefetch((url) => fetch(url), manifestEntries),
-  })
-}
-
 function reportReconciliationFailure(report: ReconciliationReport, indexOut: string): void {
   console.error('[TASK-011] RECONCILIATION FAILED — index NOT swapped; previous corpus retained (no service interruption).')
   for (const failure of [...report.caselaw.failures, ...report.statute.failures]) {
@@ -159,6 +131,7 @@ async function* streamChunks(
   corpus: string,
   caselawRunId: string,
   captureStatute: (doc: IngestedStatuteDocument) => void,
+  manifestEntries: CodeEntry[],
   limit?: number,
 ): AsyncGenerator<Chunk> {
   let emitted = 0
@@ -173,7 +146,7 @@ async function* streamChunks(
     }
   }
 
-  for await (const doc of readStatuteDocuments(captureStatute)) {
+  for await (const doc of readStatuteDocuments(captureStatute, manifestEntries)) {
     if (!withinLimit()) return
     for (const chunk of await chunkDocument(doc)) {
       if (!withinLimit()) return
@@ -202,10 +175,14 @@ const STATUTE_STREAM_QUEUE_CAPACITY = 4
  *  is blocked by the queue rather than piling up unboundedly. */
 async function* readStatuteDocuments(
   captureStatute: (doc: IngestedStatuteDocument) => void,
+  manifestEntries: CodeEntry[],
 ): AsyncGenerator<IngestedDocument> {
   const queue = new BoundedQueue<IngestedStatuteDocument[]>(STATUTE_STREAM_QUEUE_CAPACITY)
 
   const ingestion = runIngestion((url) => fetch(url), {
+    // Reuses the manifest main() already fetched for the reconcile gate,
+    // instead of fetching it again here (see IngestionOptions.entries).
+    entries: manifestEntries,
     onCodeDocuments: (documents) => {
       if (documents.length === 0) return undefined
       return queue.push(documents)
@@ -222,29 +199,6 @@ async function* readStatuteDocuments(
     yield* documents
   }
   await ingestion
-}
-
-/** Read the current build's caselaw per-court counts from its manifest. */
-async function readCaselawPerCourtCounts(corpus: string, caselawRunId: string): Promise<PerCourtCounts> {
-  const manifestPath = join(corpus, 'caselaw', caselawRunId, 'manifest.json')
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { perCourtCounts: PerCourtCounts }
-  return manifest.perCourtCounts
-}
-
-// Read the previous good build's caselaw counts from its persisted
-// reconciliation report (the count-check baseline is self-carried there, so
-// this does not depend on retained caselaw manifests). Returns null on a
-// first-ever build, or if the previous report is absent — the count check then
-// self-skips rather than failing.
-async function readPreviousCaselawCounts(indexOut: string): Promise<PerCourtCounts | null> {
-  const previous = await readCurrentPointer(indexOut, nodeIndexFs)
-  if (!previous) return null
-  try {
-    const reportRaw = await nodeIndexFs.readFile(join(indexOut, RECONCILIATION_DIR, `${previous.ingestRunId}.json`))
-    return (JSON.parse(reportRaw) as ReconciliationReport).caselawCounts
-  } catch {
-    return null
-  }
 }
 
 /** Resolve the live caselaw build id from the corpus's caselaw/current.json. */

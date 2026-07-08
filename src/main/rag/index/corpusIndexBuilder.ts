@@ -154,10 +154,10 @@ export async function buildCorpusIndex(options: BuildCorpusIndexOptions): Promis
   // intact — the "keep previous corpus on failure" invariant, reusing the
   // existing no-partial-swap guarantee verbatim.
   if (reconcile) {
-    const verdict = await reconcile({ ingestRunId, versionTag, previous })
-    if (verdict.verdict === 'fail') {
+    const reconciliation = await reconcile({ ingestRunId, versionTag, previous })
+    if (reconciliation.verdict === 'fail') {
       await pruneStaleBuilds(indexRoot, previous ? [previous.ingestRunId] : [], fs)
-      throw new ReconciliationAbortedError(verdict)
+      throw new ReconciliationAbortedError(reconciliation)
     }
   }
 
