@@ -206,3 +206,16 @@ document is chunked via `chunkDocument` and streamed into the embedder +
 index. `--limit` bounds a smoke slice, and is validated (rejects non-numeric,
 zero, or negative values) so an operator typo can never build-then-publish an
 empty live index.
+
+## Integrity reconciliation gate (TASK-011)
+
+`buildCorpusIndex` accepts an optional `reconcile?` gate that runs as its last
+step — after the staging build is fully indexed but BEFORE the `current.json`
+flip. On a `pass` verdict the flip proceeds; on `fail` the rejected staging
+build is pruned and a `ReconciliationAbortedError` is thrown WITHOUT flipping,
+so the previous live corpus is left intact (zero service interruption, reusing
+the no-partial-swap invariant). The CLI wires the real gate for full builds
+(skipped for `--limit` smoke slices, which truncate the statute sample capture)
+and logs `[TASK-011] RECONCILIATION FAILED` + `process.exitCode = 1` on failure.
+See `../reconcile/README.md` for the two checks (caselaw count sanity + statute
+sample diff) and the audit-report contract.

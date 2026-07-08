@@ -23,7 +23,8 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { createInterface } from 'node:readline'
 import { detectCpuFeatures } from '../../../llm/hardwareProbe'
-import { compactTimestamp } from '../../../ingestion/common/versioning'
+import { compactTimestamp, type PerCourtCounts } from '../../../ingestion/common/versioning'
+import { fetchManifest } from '../../../ingestion/statutes/download'
 import { runIngestion } from '../../../ingestion/statutes/pipeline'
 import { chunkDocument } from '../../chunking/chunkDocument'
 import { resolveBuildTarget } from '../../../../shared/llm/cpuFeatures'
@@ -33,10 +34,27 @@ import { nodeLlamaCppBinding } from '../../../../utility/llm/nodeLlamaCppBinding
 import type { IngestedDocument, IngestedStatuteDocument } from '../../../../shared/ingestion/document'
 import type { Chunk } from '../../../../shared/rag/chunk'
 import { buildCorpusIndex } from '../corpusIndexBuilder'
+import { readCurrentPointer } from '../atomicSwap'
 import { nodeIndexFs } from '../nodeIndexFs'
 import { nodeLanceBinding } from '../nodeLanceBinding'
+import {
+  DEFAULT_COUNT_CHECK_CONFIG,
+  RECONCILIATION_DIR,
+  ReconciliationAbortedError,
+  createLiveRefetch,
+  createReconcileGate,
+  STATUTE_RECONCILE_SAMPLES,
+  type LocalSection,
+  type ReconcileGate,
+  type ReconciliationReport,
+} from '../../reconcile'
 import { parseBuildIndexArgs } from './args'
 import { BoundedQueue } from './boundedQueue'
+
+/** Key a captured local section by its (code, sectionNumber) sample identity. */
+function sampleKey(code: string, sectionNumber: string): string {
+  return `${code}\t${sectionNumber}`
+}
 
 async function main(): Promise<void> {
   const opts = parseBuildIndexArgs(process.argv.slice(2))
@@ -51,27 +69,98 @@ async function main(): Promise<void> {
     buildTarget: resolveBuildTarget(detectCpuFeatures()),
   })
 
+  // Local side of the statute sample diff (TASK-011): capture the sampled
+  // sections into a Map as documents stream through ingestion, so the gate can
+  // diff them against the freshly re-fetched official copies without persisting
+  // statutes to disk. Populated by readStatuteDocuments before the gate runs
+  // (the gate is the builder's last step, after the chunk stream is drained).
+  const sampledLocal = new Map<string, LocalSection>()
+  const sampleKeys = new Set(STATUTE_RECONCILE_SAMPLES.map((s) => sampleKey(s.code, s.sectionNumber)))
+  const captureStatute = (doc: IngestedStatuteDocument): void => {
+    const key = sampleKey(doc.structure.code, doc.sectionNumber)
+    if (sampleKeys.has(key)) sampledLocal.set(key, { catchline: doc.catchline, text: doc.fullText })
+  }
+
+  const reconcile = await buildReconcileGate(opts.indexOut, opts.corpus, caselawRunId, opts.limit, sampledLocal)
+
   try {
     const report = await buildCorpusIndex({
       indexRoot: opts.indexOut,
       ingestRunId,
       versionTag: caselawRunId,
-      chunks: streamChunks(opts.corpus, caselawRunId, opts.limit),
+      chunks: streamChunks(opts.corpus, caselawRunId, captureStatute, opts.limit),
       embedder,
       binding: nodeLanceBinding,
       fs: nodeIndexFs,
       clock: () => performance.now(),
       memoryReader: () => process.memoryUsage(),
+      reconcile,
     })
     console.log(`Index built: ${report.rowCount} rows, peak RSS ${(report.peakRssBytes / 1024 ** 2).toFixed(0)} MiB`)
     console.log(`Report:`, JSON.stringify(report, null, 2))
+  } catch (err) {
+    // A reconciliation failure is not a crash: the previous corpus is left live
+    // (buildCorpusIndex never flipped the pointer) and the operator is notified
+    // via a structured line + a non-zero exit code, matching the pipeline's
+    // existing [TASK-010]/console surface. Other errors still propagate.
+    if (err instanceof ReconciliationAbortedError) {
+      reportReconciliationFailure(err.report, opts.indexOut)
+      process.exitCode = 1
+    } else {
+      throw err
+    }
   } finally {
     await embedder.unload()
   }
 }
 
+// Builds the integrity-reconciliation gate for a full build. Returns undefined
+// for a bounded --limit run: a limit truncates the statute stream, so the
+// local-sample capture would be incomplete and produce spurious missing-local
+// failures — reconciliation is a full-build quality gate, not a smoke-slice one.
+async function buildReconcileGate(
+  indexOut: string,
+  corpus: string,
+  caselawRunId: string,
+  limit: number | undefined,
+  sampledLocal: Map<string, LocalSection>,
+): Promise<ReconcileGate | undefined> {
+  if (limit !== undefined) return undefined
+
+  const currentCaselawCounts = await readCaselawPerCourtCounts(corpus, caselawRunId)
+  const previousCaselawCounts = await readPreviousCaselawCounts(indexOut)
+  const manifestEntries = await fetchManifest((url) => fetch(url))
+
+  return createReconcileGate({
+    fs: nodeIndexFs,
+    indexRoot: indexOut,
+    currentCaselawCounts,
+    previousCaselawCounts,
+    countConfig: DEFAULT_COUNT_CHECK_CONFIG,
+    samples: STATUTE_RECONCILE_SAMPLES,
+    // sampledLocal is populated live by readStatuteDocuments as the build
+    // streams; the gate reads it at flip time, by which point every statute
+    // document has passed through.
+    localLookup: (s) => sampledLocal.get(sampleKey(s.code, s.sectionNumber)) ?? null,
+    refetch: createLiveRefetch((url) => fetch(url), manifestEntries),
+  })
+}
+
+function reportReconciliationFailure(report: ReconciliationReport, indexOut: string): void {
+  console.error('[TASK-011] RECONCILIATION FAILED — index NOT swapped; previous corpus retained (no service interruption).')
+  for (const failure of [...report.caselaw.failures, ...report.statute.failures]) {
+    console.error(`  - ${failure}`)
+  }
+  console.error(`  audit report: ${join(indexOut, RECONCILIATION_DIR, `${report.ingestRunId}.json`)}`)
+}
+
 /** Chunk every caselaw + statute document into a single flat chunk stream. */
-async function* streamChunks(corpus: string, caselawRunId: string, limit?: number): AsyncGenerator<Chunk> {
+async function* streamChunks(
+  corpus: string,
+  caselawRunId: string,
+  captureStatute: (doc: IngestedStatuteDocument) => void,
+  limit?: number,
+): AsyncGenerator<Chunk> {
   let emitted = 0
   const withinLimit = () => limit === undefined || emitted < limit
 
@@ -84,7 +173,7 @@ async function* streamChunks(corpus: string, caselawRunId: string, limit?: numbe
     }
   }
 
-  for await (const doc of readStatuteDocuments()) {
+  for await (const doc of readStatuteDocuments(captureStatute)) {
     if (!withinLimit()) return
     for (const chunk of await chunkDocument(doc)) {
       if (!withinLimit()) return
@@ -111,7 +200,9 @@ const STATUTE_STREAM_QUEUE_CAPACITY = 4
  *  codes are still mid-download/parse (at most DOWNLOAD_CONCURRENCY), not the
  *  full 31-code corpus — a producer that outpaces this generator's consumer
  *  is blocked by the queue rather than piling up unboundedly. */
-async function* readStatuteDocuments(): AsyncGenerator<IngestedDocument> {
+async function* readStatuteDocuments(
+  captureStatute: (doc: IngestedStatuteDocument) => void,
+): AsyncGenerator<IngestedDocument> {
   const queue = new BoundedQueue<IngestedStatuteDocument[]>(STATUTE_STREAM_QUEUE_CAPACITY)
 
   const ingestion = runIngestion((url) => fetch(url), {
@@ -124,9 +215,36 @@ async function* readStatuteDocuments(): AsyncGenerator<IngestedDocument> {
     .catch((err) => queue.close(err))
 
   for await (const documents of queue) {
+    // Snapshot the reconcile-sampled sections as they flow past, before they
+    // are chunked/embedded, so the gate's local side reflects exactly what was
+    // ingested into this build.
+    for (const doc of documents) captureStatute(doc)
     yield* documents
   }
   await ingestion
+}
+
+/** Read the current build's caselaw per-court counts from its manifest. */
+async function readCaselawPerCourtCounts(corpus: string, caselawRunId: string): Promise<PerCourtCounts> {
+  const manifestPath = join(corpus, 'caselaw', caselawRunId, 'manifest.json')
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { perCourtCounts: PerCourtCounts }
+  return manifest.perCourtCounts
+}
+
+// Read the previous good build's caselaw counts from its persisted
+// reconciliation report (the count-check baseline is self-carried there, so
+// this does not depend on retained caselaw manifests). Returns null on a
+// first-ever build, or if the previous report is absent — the count check then
+// self-skips rather than failing.
+async function readPreviousCaselawCounts(indexOut: string): Promise<PerCourtCounts | null> {
+  const previous = await readCurrentPointer(indexOut, nodeIndexFs)
+  if (!previous) return null
+  try {
+    const reportRaw = await nodeIndexFs.readFile(join(indexOut, RECONCILIATION_DIR, `${previous.ingestRunId}.json`))
+    return (JSON.parse(reportRaw) as ReconciliationReport).caselawCounts
+  } catch {
+    return null
+  }
 }
 
 /** Resolve the live caselaw build id from the corpus's caselaw/current.json. */
