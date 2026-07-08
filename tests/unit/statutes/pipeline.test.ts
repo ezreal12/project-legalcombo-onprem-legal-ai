@@ -74,6 +74,58 @@ describe('runIngestion', () => {
     expect(coverage.map((c) => c.code)).toEqual(expectedOrder)
   })
 
+  it('invokes onCodeDocuments per code as it completes, so a caller can stream instead of waiting for the full corpus', async () => {
+    const seenCodes: string[] = []
+    let totalStreamed = 0
+    const { documents, coverage } = await runIngestion(http, {
+      retrievedAt: '2026-07-07T00:00:00.000Z',
+      onCodeDocuments: (codeDocuments, codeCoverage) => {
+        seenCodes.push(codeCoverage.code)
+        totalStreamed += codeDocuments.length
+        // Every document handed to the callback belongs to the code the
+        // callback was invoked for — no cross-code leakage.
+        expect(codeDocuments.every((d) => d.structure.code === codeCoverage.code)).toBe(true)
+      },
+    })
+
+    expect(seenCodes.sort()).toEqual(coverage.map((c) => c.code).sort())
+    // Once a caller opts into streaming, every document has already been
+    // handed to it via the callback — runIngestion does not also retain a
+    // second copy of the whole corpus in `documents` for the life of the
+    // run. `totalStreamed` (what the callback saw) still accounts for every
+    // parsed section, per `coverage`.
+    expect(documents).toEqual([])
+    expect(totalStreamed).toBe(coverage.reduce((sum, c) => sum + c.sectionCount, 0))
+  })
+
+  it('awaits a Promise returned from onCodeDocuments before starting the next code on that worker, capping in-flight callbacks at DOWNLOAD_CONCURRENCY', async () => {
+    // Each callback "completes" only after a short delay, standing in for a
+    // consumer (e.g. a bounded queue) that hasn't drained it yet. If
+    // runIngestion truly awaits the callback before moving its worker on to
+    // the next code, at most DOWNLOAD_CONCURRENCY (4) callbacks can be
+    // unresolved at once. If it doesn't await (fire-and-forget), workers race
+    // ahead and far more than 4 codes finish parsing — and so call the
+    // callback — before any of the delayed callbacks resolve.
+    let pending = 0
+    let maxPending = 0
+
+    await runIngestion(http, {
+      retrievedAt: '2026-07-07T00:00:00.000Z',
+      onCodeDocuments: () => {
+        pending++
+        maxPending = Math.max(maxPending, pending)
+        return new Promise<void>((resolve) => {
+          setTimeout(() => {
+            pending--
+            resolve()
+          }, 5)
+        })
+      },
+    })
+
+    expect(maxPending).toBeLessThanOrEqual(4)
+  })
+
   it('isolates a single failing code instead of aborting the whole run', async () => {
     const badCode = (rawManifest as { StatuteCode: Array<{ code: string; Html: string }> })
       .StatuteCode[0]

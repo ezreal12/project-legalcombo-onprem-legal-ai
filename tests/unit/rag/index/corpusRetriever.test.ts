@@ -126,6 +126,22 @@ describe('CorpusRetriever (real LanceDB, offline)', () => {
     expect(hits[0].id).toBe('stat-2.01#c0')
   })
 
+  it('returns the Penal Code 2.01 chunk top-ranked for a citation-token-only query (offline proxy for the AC query 형법 2.01조)', async () => {
+    const retriever = new CorpusRetriever({ indexRoot, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
+
+    // '형법 2.01조' carries almost no lexical overlap with the (English) corpus
+    // body except the citation token '2.01' itself — the README documents
+    // that the real AC query resolves via the BM25/FTS side matching that
+    // token. A bare '2.01' query is the closest fully-offline proxy for that:
+    // it proves the FTS side alone (not semantic similarity from surrounding
+    // English words like 'voluntary act') ranks the correct statute chunk
+    // top, which is what actually has to hold for the Korean citation query.
+    const hits = await retriever.search('2.01', { limit: 4 })
+
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0].id).toBe('stat-2.01#c0')
+  })
+
   it('normalizes hits to the RetrievalHit contract with reconstructed metadata', async () => {
     const retriever = new CorpusRetriever({ indexRoot, embedder, binding: nodeLanceBinding, fs: nodeIndexFs })
 

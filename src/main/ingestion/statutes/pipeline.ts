@@ -23,6 +23,32 @@ export interface IngestionOptions {
   // ISO-8601 retrieval timestamp stamped onto every document's provenance.
   // Injected so results are deterministic; defaults to the current wall clock.
   retrievedAt?: string
+  // Optional streaming seam: invoked once per code, as soon as that code's
+  // zip has been downloaded and every chapter parsed — i.e. as each code
+  // finishes, not after all 31 have. Lets a caller (e.g. the index-build
+  // CLI) start chunking/embedding a code's documents immediately instead of
+  // waiting for runIngestion to resolve with the full corpus held in memory
+  // at once.
+  //
+  // Genuinely additive on the *coverage* axis (coverage is always returned
+  // in full, streaming or not — it's small and bounded), but NOT on the
+  // *documents* axis: once a caller opts into streaming, it has already
+  // received every code's documents via this callback, so runIngestion does
+  // not also keep a second copy of them alive in the returned
+  // `IngestionResult.documents` for the life of the run — that array is
+  // empty when onCodeDocuments is provided. A caller that needs both the
+  // callback and the full aggregate should accumulate it itself.
+  //
+  // May return a Promise. If it does, runIngestion awaits it before starting
+  // the next code on that download worker — this is real backpressure, not
+  // just a hint: a callback that stays pending (e.g. because the consumer's
+  // queue is full) blocks that worker, capping how many codes' worth of
+  // parsed-but-undrained documents can exist at once at roughly
+  // DOWNLOAD_CONCURRENCY.
+  onCodeDocuments?: (
+    documents: IngestedStatuteDocument[],
+    coverage: CoverageReport,
+  ) => void | Promise<void>
 }
 
 // Number of codes downloaded concurrently. Download is I/O-bound (network
@@ -86,9 +112,18 @@ export async function runIngestion(http: HttpFetch, options: IngestionOptions = 
         }
       }
 
-      perCode[index] = {
-        documents: codeDocuments,
-        coverage: { code: entry.code, sectionCount: codeDocuments.length },
+      const codeCoverage: CoverageReport = { code: entry.code, sectionCount: codeDocuments.length }
+      if (options.onCodeDocuments) {
+        // The caller is streaming: it owns `codeDocuments` from here on, so
+        // perCode retains only the (small, bounded) coverage summary, not a
+        // second reference to the documents themselves. Await whatever the
+        // callback returns before this worker starts its next code — that's
+        // what makes the callback genuine backpressure rather than a fire-
+        // and-forget hint.
+        perCode[index] = { documents: [], coverage: codeCoverage }
+        await options.onCodeDocuments(codeDocuments, codeCoverage)
+      } else {
+        perCode[index] = { documents: codeDocuments, coverage: codeCoverage }
       }
       // Cooperative yield: unzip + parse above is synchronous CPU work on the
       // Electron main thread. Ingestion is a background/setup-time bulk job

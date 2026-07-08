@@ -26,8 +26,22 @@ export function parseBuildIndexArgs(argv: string[]): BuildIndexCliOptions {
 
   const options: BuildIndexCliOptions = { corpus, indexOut, modelsDir }
   const limit = flags.get('limit')
-  if (limit !== undefined) options.limit = Number(limit)
+  if (limit !== undefined) options.limit = parseLimit(limit)
   return options
+}
+
+// A malformed --limit (typo, non-numeric, zero, negative) must fail loudly
+// here, before any build starts. Silently coercing to NaN would make
+// `emitted < limit` false on the very first chunk, so the generator yields
+// zero chunks, the build proceeds with rowCount 0, and — with nothing else
+// guarding it — the pointer can atomically flip onto a live index with no
+// rows, silently replacing a working corpus index (CWE-20 fail-open).
+function parseLimit(raw: string): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(`Invalid --limit=${raw}: must be a positive finite number`)
+  }
+  return n
 }
 
 function required(flags: Map<string, string>, name: string): string {

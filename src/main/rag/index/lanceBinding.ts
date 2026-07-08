@@ -26,6 +26,12 @@ export type LanceRow = Record<string, unknown> & { _relevance_score?: number }
 export interface LanceTable {
   add(records: IndexRecord[]): Promise<void>
   countRows(): Promise<number>
+  /** Compact the dataset's on-disk fragments into fewer, larger files. Bulk
+   *  inserts write one fragment per add() call; MUST be run once after the
+   *  insert loop and before index construction so IVF-PQ training and FTS
+   *  building scan a compacted dataset rather than thousands of small
+   *  fragments accumulated across the batch loop. */
+  compact(): Promise<void>
   /** Build the IVF-PQ ANN index on the vector column (cosine distance). */
   createVectorIndex(column: string, params: IvfPqParams): Promise<void>
   /** Build the BM25 full-text index on a text column. */

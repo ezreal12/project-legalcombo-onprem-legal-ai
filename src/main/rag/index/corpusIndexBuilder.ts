@@ -95,10 +95,21 @@ export async function buildCorpusIndex(options: BuildCorpusIndexOptions): Promis
     sampler.sample()
   }
 
+  // Compact the fragments accumulated by the batch-insert loop (one fragment
+  // per add() call) into fewer, larger files BEFORE index construction, so
+  // IVF-PQ training and FTS building scan a compacted dataset rather than
+  // hundreds/thousands of small fragments at full-corpus scale.
+  await table.compact()
+
   // Index construction — a NAMED phase that always precedes the pointer flip.
   const indexStart = clock()
   const ivfPqParams = computeIvfPqParams(rowCount, dim)
   if (ivfPqParams) await table.createVectorIndex(VECTOR_COLUMN, ivfPqParams)
+  // Sample right after ANN training, BEFORE FTS starts: IVF-PQ k-means/PQ
+  // codebook training is the memory-heaviest phase, so it must be captured on
+  // its own rather than folded into a single sample taken after both index
+  // builds complete (which could under-report if RSS is released in between).
+  sampler.sample()
   await table.createFtsIndex(FTS_COLUMN)
   const indexDurationMs = clock() - indexStart
   sampler.sample()

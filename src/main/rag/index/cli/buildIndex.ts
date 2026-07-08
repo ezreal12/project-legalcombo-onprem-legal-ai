@@ -7,9 +7,15 @@
 //     --models-dir=./models [--limit=N]
 //
 // Caselaw documents are read from the corpus's documents.jsonl (produced by
-// ingest:caselaw). Statutes are (re)ingested live from TLC at build time (the
-// statute pipeline returns documents in memory). Every document is chunked via
-// chunkDocument and streamed into the embedder + LanceDB index.
+// ingest:caselaw), streamed line-by-line. Statutes are (re)ingested live from
+// TLC at build time; readStatuteDocuments() below streams each code's
+// documents to the caller as soon as that code finishes (via runIngestion's
+// onCodeDocuments callback and a BoundedQueue) rather than awaiting all 31
+// codes and holding the full statute corpus in memory at once. The queue is
+// capacity-bounded, so a producer (download+parse) that outpaces the
+// consumer (chunking + CPU embedding) is blocked, not left to pile up
+// unboundedly. Every document is chunked via chunkDocument and streamed into
+// the embedder + LanceDB index.
 
 import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -24,12 +30,13 @@ import { resolveBuildTarget } from '../../../../shared/llm/cpuFeatures'
 import { resolveEmbeddingModelPath } from '../../../../shared/llm/modelCatalog'
 import { NodeLlamaCppEmbeddingEngine } from '../../../../utility/llm/NodeLlamaCppEmbeddingEngine'
 import { nodeLlamaCppBinding } from '../../../../utility/llm/nodeLlamaCppBinding'
-import type { IngestedDocument } from '../../../../shared/ingestion/document'
+import type { IngestedDocument, IngestedStatuteDocument } from '../../../../shared/ingestion/document'
 import type { Chunk } from '../../../../shared/rag/chunk'
 import { buildCorpusIndex } from '../corpusIndexBuilder'
 import { nodeIndexFs } from '../nodeIndexFs'
 import { nodeLanceBinding } from '../nodeLanceBinding'
 import { parseBuildIndexArgs } from './args'
+import { BoundedQueue } from './boundedQueue'
 
 async function main(): Promise<void> {
   const opts = parseBuildIndexArgs(process.argv.slice(2))
@@ -77,8 +84,7 @@ async function* streamChunks(corpus: string, caselawRunId: string, limit?: numbe
     }
   }
 
-  const statutes = await runIngestion((url) => fetch(url))
-  for (const doc of statutes.documents) {
+  for await (const doc of readStatuteDocuments()) {
     if (!withinLimit()) return
     for (const chunk of await chunkDocument(doc)) {
       if (!withinLimit()) return
@@ -86,6 +92,41 @@ async function* streamChunks(corpus: string, caselawRunId: string, limit?: numbe
       yield chunk
     }
   }
+}
+
+// Caps how many codes' worth of parsed-but-not-yet-chunked documents can be
+// resident at once. runIngestion's onCodeDocuments callback (see
+// pipeline.ts) awaits BoundedQueue#push, so once this many codes are queued,
+// the download worker that produced the next one blocks until this
+// generator drains — real backpressure, matched to DOWNLOAD_CONCURRENCY
+// (the number of codes that can be mid-download/parse at once) so the queue
+// isn't needlessly tighter than the producer's own concurrency.
+const STATUTE_STREAM_QUEUE_CAPACITY = 4
+
+/** Streams statute documents as each TLC code finishes downloading + parsing,
+ *  via runIngestion's onCodeDocuments callback feeding a capacity-bounded
+ *  queue, instead of awaiting the whole 31-code corpus and holding every
+ *  statute document in memory at once (as `(await runIngestion(...)).documents`
+ *  would). Peak memory is bounded by the queue's capacity plus whichever
+ *  codes are still mid-download/parse (at most DOWNLOAD_CONCURRENCY), not the
+ *  full 31-code corpus — a producer that outpaces this generator's consumer
+ *  is blocked by the queue rather than piling up unboundedly. */
+async function* readStatuteDocuments(): AsyncGenerator<IngestedDocument> {
+  const queue = new BoundedQueue<IngestedStatuteDocument[]>(STATUTE_STREAM_QUEUE_CAPACITY)
+
+  const ingestion = runIngestion((url) => fetch(url), {
+    onCodeDocuments: (documents) => {
+      if (documents.length === 0) return undefined
+      return queue.push(documents)
+    },
+  })
+    .then(() => queue.close())
+    .catch((err) => queue.close(err))
+
+  for await (const documents of queue) {
+    yield* documents
+  }
+  await ingestion
 }
 
 /** Resolve the live caselaw build id from the corpus's caselaw/current.json. */

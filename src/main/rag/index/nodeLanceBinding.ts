@@ -35,6 +35,12 @@ function wrapTable(mod: LanceModule, table: NativeTable): LanceTable {
     countRows(): Promise<number> {
       return table.countRows()
     },
+    async compact(): Promise<void> {
+      // optimize() runs compaction (merging small fragments into larger ones)
+      // plus stale-version cleanup; there is no narrower "compact-only" call
+      // in the native API.
+      await table.optimize()
+    },
     async createVectorIndex(column, params): Promise<void> {
       await table.createIndex(column, {
         config: mod.Index.ivfPq({

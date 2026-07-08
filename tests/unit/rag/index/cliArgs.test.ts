@@ -24,6 +24,39 @@ describe('parseBuildIndexArgs', () => {
     expect(opts.limit).toBe(500)
   })
 
+  it('throws on a non-numeric --limit instead of silently producing NaN', () => {
+    expect(() =>
+      parseBuildIndexArgs([
+        '--corpus=./corpus',
+        '--index-out=./corpus-index',
+        '--models-dir=./models',
+        '--limit=notanumber',
+      ]),
+    ).toThrow(/--limit/)
+  })
+
+  it('throws on a zero --limit', () => {
+    expect(() =>
+      parseBuildIndexArgs([
+        '--corpus=./corpus',
+        '--index-out=./corpus-index',
+        '--models-dir=./models',
+        '--limit=0',
+      ]),
+    ).toThrow(/--limit/)
+  })
+
+  it('throws on a negative --limit', () => {
+    expect(() =>
+      parseBuildIndexArgs([
+        '--corpus=./corpus',
+        '--index-out=./corpus-index',
+        '--models-dir=./models',
+        '--limit=-5',
+      ]),
+    ).toThrow(/--limit/)
+  })
+
   it('throws when --corpus is missing', () => {
     expect(() => parseBuildIndexArgs(['--index-out=./x', '--models-dir=./m'])).toThrow(/--corpus/)
   })
