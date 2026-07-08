@@ -19,10 +19,13 @@
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:e2e",
     "ingest:caselaw": "tsx src/main/ingestion/cli/downloadCaselaw.ts",
+    "build:index": "tsx src/main/rag/index/cli/buildIndex.ts",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3-multiple-ciphers",
     "rebuild:node": "npm rebuild better-sqlite3-multiple-ciphers"
   },
   "dependencies": {
+    "@lancedb/lancedb": "^0.31.0",
+    "apache-arrow": "18.1.0",
     "better-sqlite3-multiple-ciphers": "11.8.1",
     "csv-parse": "5.6.0",
     "fflate": "0.8.2",
