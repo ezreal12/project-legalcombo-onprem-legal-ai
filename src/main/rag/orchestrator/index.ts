@@ -16,7 +16,6 @@ export {
   type LlmAnswerGenerationOptions,
   type AbortableAnswerGeneration,
 } from './llmAnswerGeneration'
-export { noopResearchAuditListener } from './auditLogStub'
 export {
   createLlmCorpusEmbedder,
   type EmbeddingCapableService,

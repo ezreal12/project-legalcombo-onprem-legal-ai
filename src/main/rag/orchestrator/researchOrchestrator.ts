@@ -10,8 +10,10 @@
 // The pre-generation gate short-circuits empty/low-confidence retrieval BEFORE
 // spending a ~25-45s LLM call (OQ-002). The post-generation gate is the DR-007
 // second defense: if the model cited only fabricated authorities, the answer is
-// downgraded to an honest "not found in this corpus" response. Both gates forward
-// exactly one decision to the audit-log seam (M4 replaces the stub listener).
+// downgraded to an honest "not found in this corpus" response. Every request
+// appends exactly one immutable entry to the M4 audit log (TASK-017), at
+// whichever of the three terminal points (pre-gen gap, post-gen gap, clean
+// answer) it reaches.
 
 import type { CoverageGapConfig, CoverageGapListener } from '../../../shared/rag/coverageGap'
 import type { ExpandedHit, OrchestratedSearchResult } from '../../../shared/rag/search'
@@ -23,6 +25,8 @@ import type {
   ResearchResult,
 } from '../../../shared/rag/research'
 import type { CoverageGapResponse, SearchScope } from '../../../shared/rag/research'
+import type { AuditLogWriter, AuditRetrievedSource } from '../../../shared/audit/auditLog'
+import { DEFAULT_AUDIT_USER_ID } from '../../../shared/audit/auditLog'
 import { detectCoverageGap } from '../coverage/detectCoverageGap'
 import { buildCitationRegistry } from '../citations/citationRegistry'
 import { verifyCitations } from '../citations/verifyCitations'
@@ -51,6 +55,13 @@ export interface ResearchOrchestratorDeps {
   readConfig: () => CoverageGapConfig
   /** Audit-log seam (M4/TASK-017). Fires once per request with the final decision. */
   auditListener?: CoverageGapListener
+  /**
+   * Append-only audit-log writer (M4/TASK-017). Called once per request, at
+   * whichever of the three terminal points (pre-gen gap, post-gen gap, clean
+   * answer) the request actually reaches — additive to `auditListener` above,
+   * which only carries the coverage-gap decision, not the full entry.
+   */
+  auditLog?: AuditLogWriter
 }
 
 export class ResearchOrchestrator {
@@ -74,6 +85,7 @@ export class ResearchOrchestrator {
     const preGap = detectCoverageGap({ hitCount: hits.length, topConfidence }, config)
     if (preGap.coverageGap && preGap.response) {
       this.deps.auditListener?.({ coverageGap: true, reasons: preGap.reasons })
+      this.writeAudit(query, hits, preGap.response.message, true)
       return emitGap(requestId, preGap.response, scope, onProgress)
     }
 
@@ -98,6 +110,7 @@ export class ResearchOrchestrator {
       this.deps.auditListener,
     )
     if (postGap.coverageGap && postGap.response) {
+      this.writeAudit(query, hits, postGap.response.message, true)
       return emitGap(requestId, postGap.response, scope, onProgress)
     }
 
@@ -107,8 +120,39 @@ export class ResearchOrchestrator {
       citations: buildCitationSources(verification.verifiedText, hits),
       scope,
     }
+    this.writeAudit(query, hits, answer.text, false)
     onProgress({ requestId, phase: 'answer', answer })
     return answer
+  }
+
+  /**
+   * Append one audit-log entry at whichever terminal point the request
+   * reached. `matterId` is always `null` today (see `ResearchOrchestratorDeps`
+   * doc) — queries aren't matter-scoped yet.
+   */
+  private writeAudit(
+    query: string,
+    hits: ExpandedHit[],
+    responseText: string,
+    coverageGap: boolean,
+  ): void {
+    this.deps.auditLog?.record({
+      userId: DEFAULT_AUDIT_USER_ID,
+      matterId: null,
+      queryText: query,
+      retrievedSources: hits.map(toAuditSource),
+      responseText,
+      coverageGap,
+    })
+  }
+}
+
+/** Project one hit's citation metadata down to the audit-log's minimal source shape. */
+function toAuditSource(hit: ExpandedHit): AuditRetrievedSource {
+  return {
+    documentId: hit.metadata.documentId,
+    documentTitle: hit.metadata.documentTitle,
+    anchorLabel: hit.metadata.anchorLabel,
   }
 }
 

@@ -24,8 +24,8 @@ import {
   ResearchOrchestrator,
   createLlmAnswerGeneration,
   createLlmCorpusEmbedder,
-  noopResearchAuditListener,
 } from './rag/orchestrator'
+import { createSqliteAuditLogWriter } from './audit'
 import { registerMatterDocumentIpc } from './ipc/matterDocumentIpc'
 import { MatterService } from './db/matterService'
 import { MatterDocumentService } from './matterDocs/matterDocumentService'
@@ -211,11 +211,23 @@ app.whenReady().then(async () => {
       corpusAsOfDate: () => retriever.asOfDate(),
     })
     const generation = createLlmAnswerGeneration({ llm: researchLlm })
+    // Audit-log writer (M4/TASK-017). `getDb` is a LAZY thunk: this whole block
+    // is registered up-front (see comment above), before bootstrap() resolves
+    // and assigns the module-level `encryptionCore` below — so the writer
+    // cannot capture a live `Database` at construction time, only at call
+    // time, once a request actually reaches a terminal point. Mirrors the
+    // same lazy-closure pattern `registerRecoveryIpc`'s `getDek` already uses.
+    const auditLog = createSqliteAuditLogWriter({
+      getDb: () => {
+        if (!encryptionCore) throw new Error('encryption core is not initialized')
+        return encryptionCore.db
+      },
+    })
     const researchOrchestrator = new ResearchOrchestrator({
       search: (query) => searchOrchestrator.search(query),
       generation,
       readConfig: () => readCoverageGapConfig(userData),
-      auditListener: noopResearchAuditListener,
+      auditLog,
     })
     registerResearchIpc(ipcMain, {
       ask: (query, requestId, onProgress) =>
