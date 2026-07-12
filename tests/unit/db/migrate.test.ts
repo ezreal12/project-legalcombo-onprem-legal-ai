@@ -72,6 +72,28 @@ describe('runMigrations', () => {
     expect(columns('audit_log')).toEqual([])
   })
 
+  it('creates an index on audit_log(matter_id, timestamp) to support filtered search', () => {
+    runMigrations(db)
+
+    const indexes = (db.pragma('index_list(audit_log)') as Array<{ name: string }>).map(
+      (i) => i.name,
+    )
+    expect(indexes).toContain('idx_audit_log_matter_timestamp')
+  })
+
+  it('creates indexes that support matter-less searches (date-only and coverage-gap-only)', () => {
+    runMigrations(db)
+
+    const indexes = (db.pragma('index_list(audit_log)') as Array<{ name: string }>).map(
+      (i) => i.name,
+    )
+    // matter_id is optional in the search UI, so a date-range-only or
+    // coverage-gap-only search never constrains matter_id by equality and
+    // can't use idx_audit_log_matter_timestamp — these cover that shape.
+    expect(indexes).toContain('idx_audit_log_timestamp')
+    expect(indexes).toContain('idx_audit_log_coverage_gap')
+  })
+
   it('records the applied version and is idempotent on a second run', () => {
     runMigrations(db)
     const applied = db

@@ -16,6 +16,9 @@ import type {
   ResearchAbortAck,
 } from '../shared/researchIpcChannels'
 import type { AuditCheckpointPublicKeyResult } from '../shared/auditCheckpointIpcChannels'
+import type { AuditSearchFilter } from '../shared/audit/auditSearch'
+import type { AuditSearchResult } from '../shared/auditSearchIpcChannels'
+import type { AuditExportFormat, AuditExportResult } from '../shared/auditExportIpcChannels'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -88,6 +91,13 @@ export interface AuditCheckpointApi {
   readonly getPublicKey: () => Promise<AuditCheckpointPublicKeyResult>
 }
 
+export interface AuditLogApi {
+  /** Search the audit log by matter/date-range/coverage-gap (TASK-019 / DR-005). */
+  readonly search: (filter: AuditSearchFilter) => Promise<AuditSearchResult>
+  /** Re-runs the search server-side and writes a verifiable PDF/CSV export bundle, revealing it in the OS file manager. */
+  readonly export: (filter: AuditSearchFilter, format: AuditExportFormat) => Promise<AuditExportResult>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -99,6 +109,7 @@ export interface AppShellApi {
   readonly matterDoc: MatterDocApi
   readonly research: ResearchApi
   readonly auditCheckpoint: AuditCheckpointApi
+  readonly auditLog: AuditLogApi
 }
 
 declare global {

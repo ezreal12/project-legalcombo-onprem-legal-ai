@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { RECOVERY_UNLOCK_CHANNEL, RECOVERY_STATUS_CHANNEL } from '../../src/shared/recoveryIpcChannels'
 import { MATTER_CREATE_CHANNEL } from '../../src/shared/matterIpcChannels'
 import { AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL } from '../../src/shared/auditCheckpointIpcChannels'
+import { AUDIT_SEARCH_CHANNEL } from '../../src/shared/auditSearchIpcChannels'
+import { AUDIT_EXPORT_CHANNEL } from '../../src/shared/auditExportIpcChannels'
 
 // index.ts runs its whenReady().then(...) handler as a top-level side effect
 // on import, so electron, ./bootstrap, and ./crypto/recoveryService must all be
@@ -41,6 +43,10 @@ const electronMock = vi.hoisted(() => {
       // afterEach instead of leaking a real error.log into a machine-wide directory.
       getVersion: vi.fn(() => '0.0.0-test'),
       getPath: vi.fn(),
+      // TASK-019: the audit-export PDF's Korean font is resolved relative to
+      // the app root in dev (see `resolveAuditFontPath`).
+      getAppPath: vi.fn(() => '/repo'),
+      isPackaged: false,
     },
     dialog: { showErrorBox: vi.fn() },
     shell: { showItemInFolder: vi.fn() },
@@ -132,6 +138,10 @@ describe('main/index.ts boot-time recovery + fail-closed wiring', () => {
 
     const registeredChannels = electronMock.ipcMain.handle.mock.calls.map(([channel]) => channel)
     expect(registeredChannels).toContain(AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL)
+    // TASK-019: the audit search + export IPC surface is registered alongside
+    // the checkpoint public-key IPC.
+    expect(registeredChannels).toContain(AUDIT_SEARCH_CHANNEL)
+    expect(registeredChannels).toContain(AUDIT_EXPORT_CHANNEL)
 
     const registeredAppEvents = electronMock.app.on.mock.calls.map(([event]) => event)
     expect(registeredAppEvents).toContain('before-quit')

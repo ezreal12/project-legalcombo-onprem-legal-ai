@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { createMainWindowOptions } from '../shared/windowConfig'
 import { resolveRendererTarget } from '../shared/rendererTarget'
 import { registerDisclaimerIpc } from './ipc/disclaimerIpc'
@@ -25,8 +27,18 @@ import {
   createLlmAnswerGeneration,
   createLlmCorpusEmbedder,
 } from './rag/orchestrator'
-import { createSqliteAuditLogWriter, startCheckpointScheduler, type CheckpointScheduler } from './audit'
+import {
+  createSqliteAuditLogWriter,
+  startCheckpointScheduler,
+  createCheckpoint,
+  type CheckpointScheduler,
+} from './audit'
 import { registerAuditCheckpointIpc } from './ipc/auditCheckpointIpc'
+import { registerAuditSearchIpc } from './ipc/auditSearchIpc'
+import { registerAuditExportIpc } from './ipc/auditExportIpc'
+import { searchAuditLog } from './audit/searchAuditLog'
+import { buildAuditExportBundle } from './audit/buildAuditExportBundle'
+import { resolveAuditFontPath } from './audit/auditFont'
 import { registerMatterDocumentIpc } from './ipc/matterDocumentIpc'
 import { MatterService } from './db/matterService'
 import { MatterDocumentService } from './matterDocs/matterDocumentService'
@@ -164,6 +176,53 @@ function startApp(core: EncryptionCore): void {
       if (!encryptionCore) throw new Error('encryption core is not initialized')
       return encryptionCore.checkpointSigner
     },
+  })
+  // Audit-log search + verifiable export UI (TASK-019 / DR-005). Both reuse
+  // the same lazy `encryptionCore.db` closure the writer/checkpoint scheduler
+  // above already use. Export re-runs the search server-side from the
+  // submitted filter (never trusts a renderer round-tripped result set) and
+  // calls the idempotent `createCheckpoint` so the bundled attestation always
+  // covers the exported head, not a stale periodic checkpoint. The Korean
+  // font for the PDF ledger (a small, committed asset — see
+  // `resolveAuditFontPath`) is read lazily, only when an export actually
+  // runs, not eagerly at startup.
+  const searchAudit = (filter: Parameters<typeof searchAuditLog>[1]): ReturnType<typeof searchAuditLog> => {
+    if (!encryptionCore) throw new Error('encryption core is not initialized')
+    return searchAuditLog(encryptionCore.db, filter)
+  }
+  registerAuditSearchIpc(ipcMain, { search: searchAudit })
+  registerAuditExportIpc(ipcMain, {
+    search: searchAudit,
+    ensureCheckpoint: () => {
+      if (!encryptionCore) throw new Error('encryption core is not initialized')
+      return createCheckpoint({
+        getDb: () => {
+          if (!encryptionCore) throw new Error('encryption core is not initialized')
+          return encryptionCore.db
+        },
+        signer: encryptionCore.checkpointSigner,
+      })
+    },
+    getPublicKeyPem: () => {
+      if (!encryptionCore) throw new Error('encryption core is not initialized')
+      return encryptionCore.checkpointSigner.publicKeyPem
+    },
+    buildBundle: (options) => {
+      const fontBytes = readFileSync(
+        resolveAuditFontPath({
+          isPackaged: app.isPackaged,
+          resourcesPath: process.resourcesPath,
+          appRootDir: app.getAppPath(),
+        }),
+      )
+      return buildAuditExportBundle({ ...options, fontBytes })
+    },
+    writeFile: async (path, bytes) => {
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(path, bytes)
+    },
+    revealFile: (path) => shell.showItemInFolder(path),
+    exportsDir: join(app.getPath('userData'), 'exports'),
   })
   createWindow()
   app.on('activate', () => {
