@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Scope note (TASK-023): this workflow runs typecheck + the unit suite only,
+# so the TASK-023 matter-isolation regression tests
+# (tests/unit/matterDocs/matterIsolation.test.ts) run permanently in CI
+# (PRD-MTR-REQ-002 AC). It deliberately does NOT run test:e2e or the
+# electron-builder package steps — those require a full Electron build plus
+# Playwright browsers, materially larger scope than this task's AC. CI is not
+# yet a full release-build/E2E gate.
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm run test:unit
