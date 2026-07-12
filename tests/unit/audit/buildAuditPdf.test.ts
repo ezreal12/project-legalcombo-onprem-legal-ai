@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildAuditPdf } from '../../../src/main/audit/buildAuditPdf'
@@ -118,6 +118,32 @@ describe('buildAuditPdf', () => {
       const text = await parsePdf(Buffer.from(bytes))
 
       expect(text).not.toMatch(/법적\s*증거|증빙자료|증거능력/)
+    },
+    PDF_TEST_TIMEOUT_MS,
+  )
+
+  it(
+    'yields to the event loop periodically while looping over a large entry list, instead of blocking the main process in one synchronous pass',
+    async () => {
+      const setImmediateSpy = vi.spyOn(global, 'setImmediate')
+
+      await pdf({ entries: [entry()] })
+      const fewEntryYields = setImmediateSpy.mock.calls.length
+
+      setImmediateSpy.mockClear()
+      const manyEntries = Array.from({ length: 400 }, (_, i) =>
+        entry({ entryId: i + 1, queryText: `question ${i}`, responseText: `answer ${i}` }),
+      )
+      await pdf({ entries: manyEntries })
+      const manyEntryYields = setImmediateSpy.mock.calls.length
+
+      setImmediateSpy.mockRestore()
+
+      // Font embedding (fixed cost, independent of entry count) may itself
+      // call setImmediate some baseline number of times; what proves the
+      // entry loops yield periodically is that the count *grows* with the
+      // number of entries rather than staying flat.
+      expect(manyEntryYields).toBeGreaterThan(fewEntryYields)
     },
     PDF_TEST_TIMEOUT_MS,
   )

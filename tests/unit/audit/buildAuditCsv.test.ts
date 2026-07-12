@@ -108,5 +108,14 @@ describe('buildAuditCsv', () => {
       expect(csv).toContain('is a voluntary act required?')
       expect(csv).not.toContain("'is a voluntary act required?")
     })
+
+    it('neutralizes a trigger character preceded by leading whitespace, while preserving that whitespace', () => {
+      const csv = buildAuditCsv([entry({ queryText: ' =1+1(A1)' })])
+
+      // The un-neutralized (apostrophe-less) payload must never appear...
+      expect(csv).not.toContain(', =1+1(A1),')
+      // ...the neutralized form must, with the original leading space intact.
+      expect(csv).toContain("' =1+1(A1)")
+    })
   })
 })

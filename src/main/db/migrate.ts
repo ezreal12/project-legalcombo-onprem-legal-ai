@@ -2,6 +2,7 @@ import type { Database as DatabaseType } from 'better-sqlite3'
 import auditLogMigration from './migrations/001-audit-log'
 import auditCheckpointsMigration from './migrations/002-audit-checkpoints'
 import auditLogIndexMigration from './migrations/003-audit-log-index'
+import auditLogTimestampIndexMigration from './migrations/004-audit-log-timestamp-index'
 
 /** A single forward schema migration. */
 export interface Migration {
@@ -22,6 +23,7 @@ export const AUDIT_MIGRATIONS: Migration[] = [
   auditLogMigration,
   auditCheckpointsMigration,
   auditLogIndexMigration,
+  auditLogTimestampIndexMigration,
 ]
 
 /**

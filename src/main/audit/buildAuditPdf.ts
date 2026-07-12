@@ -34,6 +34,20 @@ const FONT_SIZE = 9
 const LINE_HEIGHT = 13
 const MAX_LINE_WIDTH = PAGE_WIDTH - 2 * MARGIN
 
+// The row cap (MAX_AUDIT_SEARCH_RESULTS) bounds the *worst case* to a still-
+// sizeable 5000 entries, and this module renders two full passes over them
+// (ledger + hash-chain appendix) with per-word font-width measurement — that
+// can add up to a noticeable synchronous stretch. Yielding every N entries
+// (same `await new Promise(resolve => setImmediate(resolve))` pattern as
+// `ingestion/statutes/pipeline.ts`) keeps the Electron main process able to
+// service other IPC/UI work between chunks during a large export, without a
+// full worker-thread rework (out of scope for this task).
+const YIELD_EVERY_N_ENTRIES = 100
+
+async function yieldToEventLoop(): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve))
+}
+
 /** Word-wrap text to fit `maxWidth`, measuring with the real embedded font (proportional, not monospace). */
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
   const lines: string[] = []
@@ -123,22 +137,24 @@ export async function buildAuditPdf(options: BuildAuditPdfOptions): Promise<Uint
   // --- Section 1: human-readable ledger ---
   p.line(`=== 감사로그 (${options.entries.length}건) ===`, 11)
   p.blank()
-  for (const entry of options.entries) {
+  for (const [i, entry] of options.entries.entries()) {
     p.line(
       `#${entry.entryId}  ${entry.timestamp}  matter=${entry.matterId ?? '-'}  gap=${entry.coverageGap}`,
     )
     p.lines(`Q: ${entry.queryText}`)
     p.lines(`A: ${entry.responseText}`)
     p.blank()
+    if ((i + 1) % YIELD_EVERY_N_ENTRIES === 0) await yieldToEventLoop()
   }
 
   // --- Section 2: hash-chain appendix ---
   p.line('=== 해시체인 부록 ===', 11)
   p.blank()
-  for (const entry of options.entries) {
+  for (const [i, entry] of options.entries.entries()) {
     p.line(`#${entry.entryId}`)
     p.lines(`  prevHash:  ${entry.prevHash}`)
     p.lines(`  entryHash: ${entry.entryHash}`)
+    if ((i + 1) % YIELD_EVERY_N_ENTRIES === 0) await yieldToEventLoop()
   }
   p.blank()
 

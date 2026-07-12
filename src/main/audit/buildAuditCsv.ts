@@ -23,7 +23,17 @@ const HEADER = [
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/
 
 function neutralizeFormulaPrefix(value: string): string {
-  return FORMULA_TRIGGER.test(value) ? `'${value}` : value
+  // Several spreadsheet CSV-import paths trim/normalize leading whitespace
+  // before formula detection, so a field like " =1+1" is just as dangerous
+  // as "=1+1" — decide whether to escape by looking past leading whitespace,
+  // but prefix the apostrophe onto the *original* value so the field's
+  // actual leading whitespace (real user/LLM content) is preserved verbatim.
+  // The stripped whitespace must exclude `\t`/`\r` themselves: they're
+  // trigger characters in their own right (see FORMULA_TRIGGER above), so
+  // consuming them here before the trigger test would hide, rather than
+  // detect, a field that literally starts with one of them.
+  const trigger = value.replace(/^(?:(?!\t|\r)\s)+/, '')
+  return FORMULA_TRIGGER.test(trigger) ? `'${value}` : value
 }
 
 /** RFC 4180 field escaping: quote-wrap and double any embedded quote when the field contains a comma, quote, or newline. */
