@@ -132,11 +132,15 @@ describe('matter isolation (TASK-023 lock-in, PRD-MTR-REQ-002)', () => {
     const a = matters.createMatter('Source A')
     const b = matters.createMatter('Source B')
     const pdfA = await docs.uploadDocument({ matterId: a.matterId, filename: 'sample.pdf', bytes: read('sample.pdf') })
-    await docs.uploadDocument({ matterId: b.matterId, filename: 'sample.docx', bytes: read('sample.docx') })
+    const docxB = await docs.uploadDocument({ matterId: b.matterId, filename: 'sample.docx', bytes: read('sample.docx') })
 
     const bSource = matterSourceRetriever(retriever, b.matterId)
     const hits = await bSource.search('plaintiff')
 
+    // Sanity: a search that would also pass on an empty/broken search is
+    // worthless — matter B's own upload IS found (the vector leg returns its
+    // sole indexed chunk as the nearest neighbor even for an off-topic query).
+    expect(hits.some((h) => h.metadata.documentId === docxB.documentId)).toBe(true)
     expect(hits.every((h) => h.id.startsWith(`matter:${b.matterId}:`))).toBe(true)
     expect(hits.some((h) => h.metadata.documentId === pdfA.documentId)).toBe(false)
   })
@@ -145,7 +149,7 @@ describe('matter isolation (TASK-023 lock-in, PRD-MTR-REQ-002)', () => {
     const a = matters.createMatter('Combined A')
     const b = matters.createMatter('Combined B')
     const pdfA = await docs.uploadDocument({ matterId: a.matterId, filename: 'sample.pdf', bytes: read('sample.pdf') })
-    await docs.uploadDocument({ matterId: b.matterId, filename: 'sample.docx', bytes: read('sample.docx') })
+    const docxB = await docs.uploadDocument({ matterId: b.matterId, filename: 'sample.docx', bytes: read('sample.docx') })
 
     const combined = combinedRetriever({
       corpus: fakeCorpusRetriever(),
@@ -154,6 +158,9 @@ describe('matter isolation (TASK-023 lock-in, PRD-MTR-REQ-002)', () => {
 
     const hits = await combined.search('plaintiff')
 
+    // Sanity: a fusion that would also pass on an empty/broken matter leg is
+    // worthless — matter B's own upload IS present in the fused result.
+    expect(hits.some((h) => h.metadata.documentId === docxB.documentId)).toBe(true)
     expect(hits.every((h) => !h.id.startsWith(`matter:${a.matterId}:`))).toBe(true)
     expect(hits.some((h) => h.metadata.documentId === pdfA.documentId)).toBe(false)
   })
