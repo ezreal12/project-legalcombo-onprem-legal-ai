@@ -41,7 +41,7 @@
 | TASK-029 | QA 테스트셋 구축+임계값 캘리브레이션 | M3 | Complete | TASK-014, TASK-015 |
 | TASK-017 | 감사로그 기록 모듈 | M4 | Complete | TASK-002, TASK-016 |
 | TASK-018 | Ed25519 서명 체크포인트 | M4 | Complete | TASK-017 |
-| TASK-019 | 감사로그 검색+내보내기 UI | M4 | Not Started | TASK-017, TASK-018 |
+| TASK-019 | 감사로그 검색+내보내기 UI | M4 | Complete | TASK-017, TASK-018 |
 | TASK-020 | 매터 CRUD+매터별 sqlite-vec 저장소 | M5 | Complete | TASK-006, TASK-002 |
 | TASK-021 | 문서 업로드+파싱+libsodium 암호화 | M5 | Complete | TASK-020 |
 | TASK-022 | 매터 범위 질의 통합 | M5 | Complete | TASK-021, TASK-013 |
