@@ -81,6 +81,26 @@ describe('initializeEncryptionCore', () => {
       initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage(false) }),
     ).rejects.toThrow(/unavailable/i)
   })
+
+  it('first run: also brings a checkpoint signer online (TASK-018)', async () => {
+    const { checkpointSigner } = await initializeEncryptionCore({
+      userDataDir,
+      safeStorage: fakeSafeStorage(),
+    })
+
+    expect(checkpointSigner.pubkeyId).toMatch(/^[0-9a-f]{64}$/)
+    expect(checkpointSigner.publicKeyPem).toMatch(/-----BEGIN PUBLIC KEY-----/)
+    expect(existsSync(join(userDataDir, 'checkpoint-key.json'))).toBe(true)
+  })
+
+  it('restart: reuses the same checkpoint signing key (same pubkeyId)', async () => {
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    closeAll()
+
+    const second = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+
+    expect(second.checkpointSigner.pubkeyId).toBe(first.checkpointSigner.pubkeyId)
+  })
 })
 
 describe('recoverEncryptionCore (disaster recovery: OS credential store lost)', () => {
@@ -95,6 +115,8 @@ describe('recoverEncryptionCore (disaster recovery: OS credential store lost)', 
     const recovered = await recoverEncryptionCore(userDataDir, code)
 
     expect(recovered.dek.equals(first.dek)).toBe(true)
+    // The checkpoint signer is reused (loaded from disk), not regenerated.
+    expect(recovered.checkpointSigner.pubkeyId).toBe(first.checkpointSigner.pubkeyId)
     // The recovered core is a real, usable, migrated DB connection — not just a
     // proof that unwrap works.
     expect(() =>

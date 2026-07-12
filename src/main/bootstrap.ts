@@ -3,6 +3,7 @@ import { EnvelopeMetadataStore } from './crypto/metadataStore'
 import { KeyManager } from './crypto/keyManager'
 import { SafeStorageKekProvider, type SafeStorageLike } from './crypto/safeStorageKekProvider'
 import { recoverDekWithCode } from './crypto/recoveryService'
+import { CheckpointKeyFileStore, ensureCheckpointSigner, type CheckpointSigner } from './crypto/checkpointKeyStore'
 import { getAuditDb } from './db/sqlcipher'
 import { runMigrations } from './db/migrate'
 
@@ -17,6 +18,13 @@ export interface EncryptionCore {
   db: DatabaseType
   /** The raw DEK, held only for as long as the process needs it. */
   dek: Buffer
+  /**
+   * Ed25519 signer for audit-log checkpoints (TASK-018 / DR-005). Its private
+   * key is stored encrypted-at-rest via the same `safeStorage` seam as KEK
+   * slot ①; safeStorage availability is already a hard precondition for DEK
+   * bootstrap here, so bringing this online adds no new failure mode.
+   */
+  checkpointSigner: CheckpointSigner
 }
 
 /**
@@ -55,7 +63,12 @@ export async function initializeEncryptionCore(
   const db = getAuditDb({ userDataDir: deps.userDataDir, rawKey: dek })
   runMigrations(db)
 
-  return { db, dek }
+  const checkpointSigner = ensureCheckpointSigner(
+    new CheckpointKeyFileStore(deps.userDataDir),
+    deps.safeStorage,
+  )
+
+  return { db, dek, checkpointSigner }
 }
 
 /**
@@ -70,6 +83,15 @@ export async function initializeEncryptionCore(
  * Throws the same clear, user-safe errors as {@link recoverDekWithCode}
  * (malformed / incorrect code) so the caller can surface them to the user and
  * let them retry rather than crashing.
+ *
+ * Also brings the checkpoint signer (TASK-018) online, resolving `safeStorage`
+ * lazily via `import('electron')` (same pattern as {@link bootstrap}) so this
+ * stays unit-testable without a real Electron runtime. The checkpoint
+ * signing key is loaded from disk if it already exists (the common case: a
+ * DR-004 recovery happens on an app that has run before) or generated fresh
+ * otherwise — either way this is treated as part of "opening the encrypted
+ * store", not the code-verification step, so its failures are wrapped the
+ * same way.
  */
 export async function recoverEncryptionCore(
   userDataDir: string,
@@ -79,7 +101,12 @@ export async function recoverEncryptionCore(
   try {
     const db = getAuditDb({ userDataDir, rawKey: dek })
     runMigrations(db)
-    return { db, dek }
+    const { safeStorage } = await import('electron')
+    const checkpointSigner = ensureCheckpointSigner(
+      new CheckpointKeyFileStore(userDataDir),
+      safeStorage as unknown as SafeStorageLike,
+    )
+    return { db, dek, checkpointSigner }
   } catch (error) {
     // The code was correct (we got past recoverDekWithCode) but opening the
     // store or migrating it failed. Wrap it so it's distinguishable from a

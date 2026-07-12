@@ -36,6 +36,7 @@ import {
   RESEARCH_PROGRESS_CHANNEL,
   type ResearchProgress,
 } from '../shared/researchIpcChannels'
+import { AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL } from '../shared/auditCheckpointIpcChannels'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -102,5 +103,11 @@ contextBridge.exposeInMainWorld('appShell', {
       ipcRenderer.on(RESEARCH_PROGRESS_CHANNEL, handler)
       return () => ipcRenderer.removeListener(RESEARCH_PROGRESS_CHANNEL, handler)
     },
+  },
+  auditCheckpoint: {
+    // Read-only: the current checkpoint-signing public key (TASK-018 / DR-005),
+    // for in-app display and future export-file embedding (TASK-019). Never
+    // exposes the private key.
+    getPublicKey: () => ipcRenderer.invoke(AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL),
   },
 })
