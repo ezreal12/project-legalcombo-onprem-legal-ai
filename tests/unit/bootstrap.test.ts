@@ -152,6 +152,46 @@ describe('recoverEncryptionCore (disaster recovery: OS credential store lost)', 
     expect(failure).toBeInstanceOf(RecoveryStoreError)
     expect((failure as RecoveryStoreError).cause).toBeDefined()
   })
+
+  it('still recovers when the persisted checkpoint signing key cannot be decrypted by the current OS keyring (genuine slot ① loss)', async () => {
+    // Slot ① is established, a recovery-code slot ② is issued, and a
+    // checkpoint signing key is persisted (encrypted under the ORIGINAL
+    // safeStorage keyring) — mirroring an app that ran normally before disaster.
+    const first = await initializeEncryptionCore({ userDataDir, safeStorage: fakeSafeStorage() })
+    const code = await issueRecoveryCode(userDataDir, first.dek)
+    const originalPubkeyId = first.checkpointSigner.pubkeyId
+    closeAll()
+
+    const originalElectronSafeStorage = electronMock.safeStorage
+    try {
+      // Genuine DR-004 slot ① loss: a new machine / restored OS profile with a
+      // fresh, AVAILABLE safeStorage keyring, but the preserved userData
+      // directory (and its checkpoint-key.json) was encrypted under the OLD
+      // keyring, so decrypting it fails even though the recovery code is correct.
+      electronMock.safeStorage = {
+        isEncryptionAvailable: () => true,
+        encryptString: (s: string) => Buffer.from(`enc2:${s}`, 'utf8'),
+        decryptString: () => {
+          throw new Error('decryption failed: key not found in new OS keyring')
+        },
+      }
+
+      const recovered = await recoverEncryptionCore(userDataDir, code)
+
+      expect(recovered.dek.equals(first.dek)).toBe(true)
+      // Checkpoint continuity is sacrificed (a fresh keypair is generated)
+      // rather than denying access to correctly-recovered legal data.
+      expect(recovered.checkpointSigner.pubkeyId).not.toBe(originalPubkeyId)
+      expect(() =>
+        recovered.db.prepare(
+          `INSERT INTO audit_log (user_id, timestamp, query_text, retrieved_sources, response_text, prev_hash, entry_hash)
+           VALUES ('u','2026-07-07T00:00:00Z','q','[]','r','p','h')`,
+        ).run(),
+      ).not.toThrow()
+    } finally {
+      electronMock.safeStorage = originalElectronSafeStorage
+    }
+  })
 })
 
 describe('bootstrap (fail-closed main-process entry point)', () => {

@@ -92,6 +92,13 @@ export async function initializeEncryptionCore(
  * otherwise — either way this is treated as part of "opening the encrypted
  * store", not the code-verification step, so its failures are wrapped the
  * same way.
+ *
+ * Checkpoint-signer bring-up does NOT gate this recovery, though: it is
+ * called with `regenerateOnDecryptFailure: true` so that a persisted
+ * checkpoint key wrapped under a now-lost/replaced OS keyring (the realistic
+ * DR-004 slot ② case — new machine or restored OS profile, preserved
+ * `userData`) does not deny the user access to their own correctly-recovered
+ * data. See {@link ensureCheckpointSigner}'s `regenerateOnDecryptFailure` doc.
  */
 export async function recoverEncryptionCore(
   userDataDir: string,
@@ -105,6 +112,7 @@ export async function recoverEncryptionCore(
     const checkpointSigner = ensureCheckpointSigner(
       new CheckpointKeyFileStore(userDataDir),
       safeStorage as unknown as SafeStorageLike,
+      { regenerateOnDecryptFailure: true },
     )
     return { db, dek, checkpointSigner }
   } catch (error) {

@@ -61,6 +61,28 @@ export interface CheckpointSigner {
   sign(canonical: string): string
 }
 
+export interface EnsureCheckpointSignerOptions {
+  /**
+   * When true, a failure to decrypt an existing persisted key is treated as
+   * "no usable key yet" and a fresh keypair is transparently generated,
+   * instead of throwing.
+   *
+   * Used ONLY by disaster recovery (DR-004 slot ②): there, the primary DEK
+   * has already unwrapped successfully via the recovery code — bypassing
+   * `safeStorage` entirely — so a checkpoint key that was wrapped under a now
+   * -lost/replaced OS keyring (new machine, restored OS profile, preserved
+   * `userData`) must not block bring-up of an otherwise-recovered encryption
+   * core. Regenerating restarts the tamper-evidence chain but does not deny
+   * the user access to their own correctly-recovered data.
+   *
+   * Defaults to false: normal startup ({@link initializeEncryptionCore}) uses
+   * the SAME OS keyring that wrapped the key, so a decrypt failure there
+   * indicates real corruption/tampering and must fail closed rather than be
+   * silently "repaired" by regenerating.
+   */
+  regenerateOnDecryptFailure?: boolean
+}
+
 /**
  * Generate-on-first-run / load-thereafter the checkpoint signing key, mirroring
  * `KeyManager.ensureDek`'s first-run/restart shape. The private key is
@@ -70,18 +92,24 @@ export interface CheckpointSigner {
 export function ensureCheckpointSigner(
   store: CheckpointKeyFileStore,
   safeStorage: SafeStorageLike,
+  options: EnsureCheckpointSignerOptions = {},
 ): CheckpointSigner {
   if (store.exists()) {
-    const file = store.load()
-    const privateDer = Buffer.from(
-      safeStorage.decryptString(Buffer.from(file.encryptedPrivateKeyPkcs8DerB64, 'base64')),
-      'base64',
-    )
-    const privateKey = importPrivateKeyDer(privateDer)
-    return {
-      pubkeyId: file.pubkeyId,
-      publicKeyPem: exportPublicKeyPem(importPublicKeyDer(Buffer.from(file.publicKeySpkiDerB64, 'base64'))),
-      sign: (canonical: string) => signEd25519(privateKey, Buffer.from(canonical)).toString('base64'),
+    try {
+      const file = store.load()
+      const privateDer = Buffer.from(
+        safeStorage.decryptString(Buffer.from(file.encryptedPrivateKeyPkcs8DerB64, 'base64')),
+        'base64',
+      )
+      const privateKey = importPrivateKeyDer(privateDer)
+      return {
+        pubkeyId: file.pubkeyId,
+        publicKeyPem: exportPublicKeyPem(importPublicKeyDer(Buffer.from(file.publicKeySpkiDerB64, 'base64'))),
+        sign: (canonical: string) => signEd25519(privateKey, Buffer.from(canonical)).toString('base64'),
+      }
+    } catch (error) {
+      if (!options.regenerateOnDecryptFailure) throw error
+      // Fall through to regenerate a fresh keypair below.
     }
   }
 
