@@ -5,10 +5,17 @@ import {
   type AuditExportRequest,
   type AuditExportResult,
 } from '../../shared/auditExportIpcChannels'
-import type { AuditLogEntry, AuditSearchFilter } from '../../shared/audit/auditSearch'
+import type { AuditSearchResult } from '../../shared/auditSearchIpcChannels'
+import {
+  MAX_AUDIT_SEARCH_RESULTS,
+  assertAuditSearchFilter,
+  type AuditLogEntry,
+  type AuditSearchFilter,
+} from '../../shared/audit/auditSearch'
 import {
   AUDIT_POSITIONING_NOTICE,
   buildAuditVerificationGuideText,
+  buildAuditTruncationNotice,
 } from '../../shared/audit/auditVerificationGuide'
 import type { AuditExportCheckpoint } from '../audit/buildAuditExportBundle'
 
@@ -31,7 +38,7 @@ export interface AuditExportCheckpointFields {
 }
 
 export interface AuditExportIpcDeps {
-  readonly search: (filter: AuditSearchFilter) => AuditLogEntry[]
+  readonly search: (filter: AuditSearchFilter) => AuditSearchResult
   /**
    * Sign a fresh checkpoint over the current chain head (idempotent —
    * `createCheckpoint` no-ops if the latest checkpoint already covers it),
@@ -60,13 +67,11 @@ function assertRequest(payload: unknown): AuditExportRequest {
     throw new Error('audit export requires a request object')
   }
   const { filter, format } = payload as Partial<AuditExportRequest>
-  if (typeof filter !== 'object' || filter === null) {
-    throw new Error('audit export requires a filter object')
-  }
+  const validatedFilter = assertAuditSearchFilter(filter)
   if (!VALID_FORMATS.includes(format as AuditExportFormat)) {
     throw new Error(`audit export format must be one of ${VALID_FORMATS.join(', ')}`)
   }
-  return { filter, format: format as AuditExportFormat }
+  return { filter: validatedFilter, format: format as AuditExportFormat }
 }
 
 /** Filesystem-safe timestamp: 2026-07-08T09-08-07-000Z (no ':' or '.' — valid on Windows). */
@@ -91,22 +96,32 @@ export function registerAuditExportIpc(ipc: IpcHandleRegistrar, deps: AuditExpor
     }
 
     try {
-      const entries = deps.search(request.filter)
+      const { entries, truncated } = deps.search(request.filter)
       const checkpointFields = deps.ensureCheckpoint()
       const checkpoint: AuditExportCheckpoint | null = checkpointFields
         ? { ...checkpointFields, publicKeyPem: deps.getPublicKeyPem() }
         : null
 
+      const baseGuideText = checkpoint
+        ? buildAuditVerificationGuideText({
+            pubkeyId: checkpoint.pubkeyId,
+            checkpointSeq: checkpoint.seq,
+          })
+        : AUDIT_POSITIONING_NOTICE
+      // A capped result must never silently look like a complete export —
+      // note the cap directly in the bundle's own guide text (embedded in
+      // 검증안내.txt and the PDF's "검증 안내" section), not just in the
+      // in-app UI, so a recipient reading only the exported files still
+      // sees it.
+      const guideText = truncated
+        ? `${baseGuideText}\n\n${buildAuditTruncationNotice(MAX_AUDIT_SEARCH_RESULTS)}`
+        : baseGuideText
+
       const bundle = await deps.buildBundle({
         entries,
         format: request.format,
         checkpoint,
-        guideText: checkpoint
-          ? buildAuditVerificationGuideText({
-              pubkeyId: checkpoint.pubkeyId,
-              checkpointSeq: checkpoint.seq,
-            })
-          : AUDIT_POSITIONING_NOTICE,
+        guideText,
       })
 
       const now = deps.now ?? (() => new Date())
@@ -117,7 +132,7 @@ export function registerAuditExportIpc(ipc: IpcHandleRegistrar, deps: AuditExpor
       await deps.writeFile(path, bundle)
       deps.revealFile(path)
 
-      return { ok: true, entryCount: entries.length }
+      return { ok: true, entryCount: entries.length, truncated }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }

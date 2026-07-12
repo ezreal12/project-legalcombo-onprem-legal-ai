@@ -72,6 +72,15 @@ describe('runMigrations', () => {
     expect(columns('audit_log')).toEqual([])
   })
 
+  it('creates an index on audit_log(matter_id, timestamp) to support filtered search', () => {
+    runMigrations(db)
+
+    const indexes = (db.pragma('index_list(audit_log)') as Array<{ name: string }>).map(
+      (i) => i.name,
+    )
+    expect(indexes).toContain('idx_audit_log_matter_timestamp')
+  })
+
   it('records the applied version and is idempotent on a second run', () => {
     runMigrations(db)
     const applied = db

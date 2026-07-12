@@ -12,12 +12,27 @@ const HEADER = [
   'entryHash',
 ]
 
+// CWE-1236 (CSV formula injection): a field whose first character is one of
+// these is interpreted by Excel/LibreOffice/Google Sheets as the start of a
+// formula the moment a user opens the exported file. `queryText` is
+// free-typed by the user and `responseText` is LLM-generated (which can
+// echo content from ingested, possibly adversary-authored, matter
+// documents) — both are attacker-influenceable. Per OWASP's CSV Injection
+// guidance, prefixing a leading apostrophe forces spreadsheet software to
+// treat the cell as plain text instead of evaluating it as a formula.
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/
+
+function neutralizeFormulaPrefix(value: string): string {
+  return FORMULA_TRIGGER.test(value) ? `'${value}` : value
+}
+
 /** RFC 4180 field escaping: quote-wrap and double any embedded quote when the field contains a comma, quote, or newline. */
 function escapeCsvField(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`
+  const neutralized = neutralizeFormulaPrefix(value)
+  if (/[",\n]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`
   }
-  return value
+  return neutralized
 }
 
 function toRow(entry: AuditLogEntry): string {

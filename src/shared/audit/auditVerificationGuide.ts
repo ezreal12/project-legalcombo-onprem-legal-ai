@@ -11,6 +11,18 @@
 export const AUDIT_POSITIONING_NOTICE =
   '이 감사로그는 답변 과정을 복기·참고하기 위한 기록입니다. 법정 제출이나 그 밖의 공식적인 용도로 사용할 목적으로 만들어지지 않았습니다.'
 
+/**
+ * Appended to the export bundle's guide text (`검증안내.txt`, and the PDF
+ * ledger's own "검증 안내" section) whenever `searchAuditLog` truncated the
+ * result set to its row cap (TASK-019 perf — see
+ * `MAX_AUDIT_SEARCH_RESULTS`'s doc comment). A capped export must never
+ * silently look complete; this line makes the omission visible in the
+ * exported artifact itself, not just in the in-app UI.
+ */
+export function buildAuditTruncationNotice(maxResults: number): string {
+  return `참고: 검색 결과가 많아 최근 ${maxResults}건까지만 이 내보내기에 포함되었습니다. 이전 기록을 보려면 매터 또는 기간을 좁혀 다시 검색·내보내기 하세요.`
+}
+
 export interface AuditVerificationGuideParams {
   readonly pubkeyId: string
   readonly checkpointSeq: number

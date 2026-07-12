@@ -19,5 +19,7 @@ export interface AuditExportRequest {
 export interface AuditExportResult {
   readonly ok: boolean
   readonly entryCount?: number
+  /** See `searchAuditLog`'s `AuditSearchLogResult.truncated` doc. Present only when `ok`. */
+  readonly truncated?: boolean
   readonly error?: string
 }

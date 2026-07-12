@@ -31,7 +31,8 @@ export function useAuditLog(): AuditLogHook {
   const search = useCallback((filter: AuditSearchFilter) => {
     searchDispatch({ type: 'search' })
     window.appShell.auditLog.search(filter).then(
-      (result) => searchDispatch({ type: 'searchSucceeded', entries: result.entries }),
+      (result) =>
+        searchDispatch({ type: 'searchSucceeded', entries: result.entries, truncated: result.truncated }),
       (err) =>
         searchDispatch({ type: 'searchFailed', error: err instanceof Error ? err.message : String(err) }),
     )
@@ -41,7 +42,7 @@ export function useAuditLog(): AuditLogHook {
     exportDispatch({ type: 'export' })
     window.appShell.auditLog.export(filter, format).then(
       (result) => {
-        if (result.ok) exportDispatch({ type: 'exportSucceeded' })
+        if (result.ok) exportDispatch({ type: 'exportSucceeded', truncated: result.truncated })
         else exportDispatch({ type: 'exportFailed', error: result.error })
       },
       (err) =>

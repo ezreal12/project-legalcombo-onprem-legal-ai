@@ -11,4 +11,6 @@ export type AuditSearchRequest = AuditSearchFilter
 
 export interface AuditSearchResult {
   readonly entries: AuditLogEntry[]
+  /** See `searchAuditLog`'s `AuditSearchLogResult.truncated` doc. */
+  readonly truncated: boolean
 }

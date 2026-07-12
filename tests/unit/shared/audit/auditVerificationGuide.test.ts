@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   AUDIT_POSITIONING_NOTICE,
   buildAuditVerificationGuideText,
+  buildAuditTruncationNotice,
 } from '../../../../src/shared/audit/auditVerificationGuide'
 
 describe('AUDIT_POSITIONING_NOTICE', () => {
@@ -31,5 +32,18 @@ describe('buildAuditVerificationGuideText', () => {
 
     expect(text).toContain('복기')
     expect(text).not.toMatch(/법적\s*증거|증빙자료|증거능력/)
+  })
+})
+
+describe('buildAuditTruncationNotice', () => {
+  it('states the row cap so a capped export is never silently mistaken for complete', () => {
+    const notice = buildAuditTruncationNotice(5000)
+
+    expect(notice).toContain('5000')
+    expect(notice).not.toMatch(/법적\s*증거|증빙자료|증거능력/)
+  })
+
+  it('reflects a different cap value (not hardcoded)', () => {
+    expect(buildAuditTruncationNotice(42)).toContain('42')
   })
 })

@@ -46,6 +46,16 @@ describe('useAuditLog', () => {
     expect(result.current.searchState.entries).toEqual([entry()])
   })
 
+  it('search() carries truncated:true from the bridge result into search state', async () => {
+    search.mockResolvedValueOnce({ entries: [entry()], truncated: true })
+    const { result } = renderHook(() => useAuditLog())
+
+    act(() => result.current.search({}))
+
+    await waitFor(() => expect(result.current.searchState.status).toBe('success'))
+    expect(result.current.searchState.truncated).toBe(true)
+  })
+
   it('search() lands in the error state when the bridge rejects', async () => {
     search.mockRejectedValueOnce(new Error('db down'))
     const { result } = renderHook(() => useAuditLog())

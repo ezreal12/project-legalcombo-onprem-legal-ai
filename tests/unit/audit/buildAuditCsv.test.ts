@@ -74,4 +74,39 @@ describe('buildAuditCsv', () => {
 
     expect(csv).not.toMatch(/법적\s*증거|증빙자료|증거능력/)
   })
+
+  describe('CSV formula injection (CWE-1236)', () => {
+    it.each([
+      ['=', '=cmd|/c calc!A1'],
+      ['+', '+1+1'],
+      ['-', '-1+1'],
+      ['@', '@SUM(1+1)'],
+      ['tab', '\tmalicious'],
+      ['CR', '\rmalicious'],
+    ])(
+      'neutralizes a queryText starting with %s by prefixing a leading apostrophe',
+      (_label, payload) => {
+        const csv = buildAuditCsv([entry({ queryText: payload })])
+
+        // The raw, un-neutralized payload must never appear verbatim...
+        expect(csv).not.toContain(`,${payload},`)
+        // ...but the same payload prefixed with a leading apostrophe must.
+        expect(csv).toContain(`'${payload}`)
+      },
+    )
+
+    it('neutralizes a responseText starting with a formula trigger character', () => {
+      const csv = buildAuditCsv([entry({ responseText: '=HYPERLINK("http://evil.example")' })])
+
+      expect(csv).not.toMatch(/,=HYPERLINK/)
+      expect(csv).toContain("'=HYPERLINK")
+    })
+
+    it('does not alter a field that does not start with a trigger character', () => {
+      const csv = buildAuditCsv([entry({ queryText: 'is a voluntary act required?' })])
+
+      expect(csv).toContain('is a voluntary act required?')
+      expect(csv).not.toContain("'is a voluntary act required?")
+    })
+  })
 })
