@@ -7,7 +7,13 @@ import {
 import type { OrchestratedSearchResult, ExpandedHit, SearchScope } from '../../../../src/shared/rag/search'
 import type { ChunkMetadata } from '../../../../src/shared/rag/chunk'
 import type { RetrievalHit } from '../../../../src/shared/rag/retrieval'
-import type { ResearchProgress, ResearchResult } from '../../../../src/shared/rag/research'
+import type {
+  ResearchProgress,
+  ResearchResult,
+  ResearchAnswer,
+  ResearchCoverageGap,
+} from '../../../../src/shared/rag/research'
+import type { AuditLogWriter } from '../../../../src/shared/audit/auditLog'
 
 const SCOPE: SearchScope = { jurisdictions: ['us-tx'], courts: [], asOfDate: '2026-06-30' }
 
@@ -148,5 +154,83 @@ describe('ResearchOrchestrator', () => {
 
     expect(auditListener).toHaveBeenCalledTimes(1)
     expect(auditListener).toHaveBeenCalledWith({ coverageGap: true, reasons: ['no-hits'] })
+  })
+
+  it('appends an audit-log entry for a grounded answer, with coverageGap false and the retrieved sources', async () => {
+    const auditLog: AuditLogWriter = { record: vi.fn() }
+    const deps = baseDeps({
+      generation: fakeGeneration('A voluntary act is required. Tex. Penal Code Sec. 6.01.'),
+      auditLog,
+    })
+
+    const { result } = await run(deps)
+    if (result.kind !== 'answer') throw new Error('expected answer')
+    const answer = result as ResearchAnswer
+
+    expect(auditLog.record).toHaveBeenCalledTimes(1)
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matterId: null,
+        queryText: 'is a voluntary act required?',
+        responseText: answer.text,
+        coverageGap: false,
+        retrievedSources: [
+          expect.objectContaining({
+            documentId: 'penal-6.01',
+            documentTitle: 'Requirement of Voluntary Act',
+            anchorLabel: 'Tex. Penal Code Sec. 6.01',
+          }),
+        ],
+      }),
+    )
+  })
+
+  it('appends an audit-log entry for the pre-generation empty-retrieval gap, without calling the LLM', async () => {
+    const auditLog: AuditLogWriter = { record: vi.fn() }
+    const generation = fakeGeneration('should not run')
+    const deps = baseDeps({
+      search: fakeSearch({ hits: [], scope: SCOPE }),
+      generation,
+      auditLog,
+    })
+
+    const { result } = await run(deps)
+    if (result.kind !== 'coverage-gap') throw new Error('expected coverage-gap')
+    const gap = result as ResearchCoverageGap
+
+    expect(generation.generate).not.toHaveBeenCalled()
+    expect(auditLog.record).toHaveBeenCalledTimes(1)
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matterId: null,
+        responseText: gap.response.message,
+        coverageGap: true,
+        retrievedSources: [],
+      }),
+    )
+  })
+
+  it('appends an audit-log entry for the post-generation fabricated-citation gap, with the retrieved sources', async () => {
+    const auditLog: AuditLogWriter = { record: vi.fn() }
+    const deps = baseDeps({
+      generation: fakeGeneration('Under Tex. Family Code Sec. 99.99 the answer is yes.'),
+      auditLog,
+    })
+
+    const { result } = await run(deps)
+    if (result.kind !== 'coverage-gap') throw new Error('expected coverage-gap')
+    const gap = result as ResearchCoverageGap
+
+    expect(auditLog.record).toHaveBeenCalledTimes(1)
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matterId: null,
+        responseText: gap.response.message,
+        coverageGap: true,
+        retrievedSources: [
+          expect.objectContaining({ documentId: 'penal-6.01' }),
+        ],
+      }),
+    )
   })
 })
