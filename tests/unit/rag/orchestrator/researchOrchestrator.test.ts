@@ -233,4 +233,51 @@ describe('ResearchOrchestrator', () => {
       }),
     )
   })
+
+  it('still appends an audit-log entry (with an error marker) and rethrows when search() rejects', async () => {
+    const auditLog: AuditLogWriter = { record: vi.fn() }
+    const deps = baseDeps({
+      search: vi.fn().mockRejectedValue(new Error('index unavailable')),
+      auditLog,
+    })
+
+    await expect(run(deps)).rejects.toThrow('index unavailable')
+
+    expect(auditLog.record).toHaveBeenCalledTimes(1)
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matterId: null,
+        queryText: 'is a voluntary act required?',
+        coverageGap: false,
+        retrievedSources: [],
+        responseText: expect.stringContaining('index unavailable'),
+      }),
+    )
+  })
+
+  it('still appends an audit-log entry (with an error marker and the retrieved sources) and rethrows when generation.generate() rejects', async () => {
+    const auditLog: AuditLogWriter = { record: vi.fn() }
+    const generation: AnswerGeneration = {
+      generate: vi.fn().mockRejectedValue(new Error('llm sidecar crashed')),
+    }
+    const deps = baseDeps({
+      generation,
+      auditLog,
+    })
+
+    await expect(run(deps)).rejects.toThrow('llm sidecar crashed')
+
+    expect(auditLog.record).toHaveBeenCalledTimes(1)
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matterId: null,
+        queryText: 'is a voluntary act required?',
+        coverageGap: false,
+        retrievedSources: [
+          expect.objectContaining({ documentId: 'penal-6.01' }),
+        ],
+        responseText: expect.stringContaining('llm sidecar crashed'),
+      }),
+    )
+  })
 })
