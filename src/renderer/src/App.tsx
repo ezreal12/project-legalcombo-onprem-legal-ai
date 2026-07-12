@@ -3,6 +3,7 @@ import { DisclaimerBanner } from './components/DisclaimerBanner'
 import { InstallWizard } from './components/InstallWizard'
 import { MatterWorkspace } from './components/MatterWorkspace'
 import { ResearchWorkspace } from './components/ResearchWorkspace'
+import { AuditLogSearch } from './components/AuditLogSearch'
 import { ReportProblem } from './components/ReportProblem'
 import { DisasterRecovery } from './components/DisasterRecovery'
 import { isDisasterRecoveryMode } from './recovery/isDisasterRecoveryMode'
@@ -69,6 +70,8 @@ function AppBody(): JSX.Element {
       {/* M3 hero workflow (TASK-016): question → search-scope → grounded answer with
           clickable local-source citations, or an honest coverage-gap notice. */}
       <ResearchWorkspace />
+      {/* M4 감사로그 검색+내보내기 (TASK-019): 복기·참고용 검색/내보내기 UI. */}
+      <AuditLogSearch />
     </main>
   )
 }

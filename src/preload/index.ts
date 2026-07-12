@@ -37,6 +37,9 @@ import {
   type ResearchProgress,
 } from '../shared/researchIpcChannels'
 import { AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL } from '../shared/auditCheckpointIpcChannels'
+import { AUDIT_SEARCH_CHANNEL } from '../shared/auditSearchIpcChannels'
+import { AUDIT_EXPORT_CHANNEL, type AuditExportFormat } from '../shared/auditExportIpcChannels'
+import type { AuditSearchFilter } from '../shared/audit/auditSearch'
 
 /** Minimal, safe bridge that keeps contextIsolation meaningful. Expanded in later tasks. */
 contextBridge.exposeInMainWorld('appShell', {
@@ -109,5 +112,13 @@ contextBridge.exposeInMainWorld('appShell', {
     // for in-app display and future export-file embedding (TASK-019). Never
     // exposes the private key.
     getPublicKey: () => ipcRenderer.invoke(AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL),
+  },
+  auditLog: {
+    // Search + verifiable export (TASK-019 / DR-005). Both run entirely in
+    // the main process — the renderer only sends a filter and consumes the
+    // result / outcome.
+    search: (filter: AuditSearchFilter) => ipcRenderer.invoke(AUDIT_SEARCH_CHANNEL, filter),
+    export: (filter: AuditSearchFilter, format: AuditExportFormat) =>
+      ipcRenderer.invoke(AUDIT_EXPORT_CHANNEL, { filter, format }),
   },
 })

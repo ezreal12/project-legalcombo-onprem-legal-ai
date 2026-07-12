@@ -113,7 +113,14 @@ export function buildElectronBuilderConfig(env: NodeJS.ProcessEnv): Configuratio
     // `dist:win` (never committed). extraResources copies them UNCOMPRESSED into
     // resources/models/ — they never enter app.asar. This is the mechanism that
     // satisfies the AC "installer contains model files in uncompressed state".
-    extraResources: [{ from: 'build/models', to: 'models', filter: ['**/*.gguf'] }],
+    extraResources: [
+      { from: 'build/models', to: 'models', filter: ['**/*.gguf'] },
+      // The audit-export PDF's Korean font (TASK-019) is a small, committed
+      // repo asset (unlike the multi-GB GGUFs staged separately at build
+      // time), so it copies directly from the repo tree — see
+      // `resolveAuditFontPath`.
+      { from: 'resources/fonts', to: 'fonts' },
+    ],
     win,
     nsis: {
       // Per-user (perMachine:false) + assisted (oneClick:false) install →

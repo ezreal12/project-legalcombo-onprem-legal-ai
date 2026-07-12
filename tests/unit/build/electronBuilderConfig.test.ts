@@ -57,6 +57,16 @@ describe('buildElectronBuilderConfig — model bundling (extraResources, uncompr
   })
 })
 
+describe('buildElectronBuilderConfig — audit-export Korean font bundling (TASK-019)', () => {
+  it('bundles the committed Noto Sans KR font into resources/fonts via extraResources', () => {
+    const cfg = buildElectronBuilderConfig({})
+    const entries = (cfg.extraResources ?? []) as Array<{ from: string; to: string }>
+    const fonts = entries.find((e) => e.to === 'fonts')
+    expect(fonts).toBeDefined()
+    expect(fonts?.from).toBe('resources/fonts')
+  })
+})
+
 describe('buildElectronBuilderConfig — asarUnpack / #8640 source-tree guard', () => {
   it('unpacks the native binaries with narrowed node-llama-cpp globs', () => {
     const cfg = buildElectronBuilderConfig({})
