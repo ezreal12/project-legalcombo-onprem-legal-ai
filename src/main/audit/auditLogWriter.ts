@@ -30,7 +30,7 @@ export function createSqliteAuditLogWriter(
   return {
     record(input: AuditLogEntryInput): void {
       const db = options.getDb()
-      const lastHash = db
+      const lastHashStmt = db
         .prepare('SELECT entry_hash FROM audit_log ORDER BY entry_id DESC LIMIT 1')
         .pluck()
 
@@ -41,7 +41,7 @@ export function createSqliteAuditLogWriter(
       )
 
       db.transaction(() => {
-        const prevHash = (lastHash.get() as string | undefined) ?? AUDIT_GENESIS_HASH
+        const prevHash = (lastHashStmt.get() as string | undefined) ?? AUDIT_GENESIS_HASH
         const timestamp = now().toISOString()
         const canonical = canonicalizeAuditFields({
           userId: input.userId,

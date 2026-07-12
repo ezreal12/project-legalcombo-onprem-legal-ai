@@ -73,56 +73,74 @@ export class ResearchOrchestrator {
     onProgress: (event: ResearchProgress) => void,
   ): Promise<ResearchResult> {
     onProgress({ requestId, phase: 'searching' })
-    const { hits, scope } = await this.deps.search(query)
-    onProgress({ requestId, phase: 'scope', scope })
 
-    const config = this.deps.readConfig()
-    const topConfidence = hits[0]?.confidence ?? 0
+    // `hits` is captured outside the try so the catch below can still report
+    // whichever sources were retrieved before a downstream failure (or `[]`
+    // if `search()` itself is what failed).
+    let hits: ExpandedHit[] = []
+    try {
+      const searchResult = await this.deps.search(query)
+      hits = searchResult.hits
+      const scope = searchResult.scope
+      onProgress({ requestId, phase: 'scope', scope })
 
-    // Pre-generation gate: no citation signal yet, so run without the audit
-    // listener and forward manually only if it trips (a clean pass here is not
-    // the final decision — the post-gen gate is).
-    const preGap = detectCoverageGap({ hitCount: hits.length, topConfidence }, config)
-    if (preGap.coverageGap && preGap.response) {
-      this.deps.auditListener?.({ coverageGap: true, reasons: preGap.reasons })
-      this.writeAudit(query, hits, preGap.response.message, true)
-      return emitGap(requestId, preGap.response, scope, onProgress)
+      const config = this.deps.readConfig()
+      const topConfidence = hits[0]?.confidence ?? 0
+
+      // Pre-generation gate: no citation signal yet, so run without the audit
+      // listener and forward manually only if it trips (a clean pass here is not
+      // the final decision — the post-gen gate is).
+      const preGap = detectCoverageGap({ hitCount: hits.length, topConfidence }, config)
+      if (preGap.coverageGap && preGap.response) {
+        this.deps.auditListener?.({ coverageGap: true, reasons: preGap.reasons })
+        this.writeAudit(query, hits, preGap.response.message, true)
+        return emitGap(requestId, preGap.response, scope, onProgress)
+      }
+
+      onProgress({ requestId, phase: 'generating' })
+      const prompt = buildResearchPrompt(query, hits)
+      const { text } = await this.deps.generation.generate({ requestId, prompt }, (cumulative) =>
+        onProgress({ requestId, phase: 'streaming', text: cumulative }),
+      )
+
+      const registry = buildCitationRegistry(collectMetadata(hits))
+      const verification = verifyCitations(text, registry)
+
+      // Post-generation gate: the terminal decision, so the audit listener rides
+      // this call and fires exactly once for the whole request.
+      const postGap = detectCoverageGap(
+        {
+          hitCount: hits.length,
+          topConfidence,
+          citationVerification: { coverageGap: verification.coverageGap },
+        },
+        config,
+        this.deps.auditListener,
+      )
+      if (postGap.coverageGap && postGap.response) {
+        this.writeAudit(query, hits, postGap.response.message, true)
+        return emitGap(requestId, postGap.response, scope, onProgress)
+      }
+
+      const answer: ResearchAnswer = {
+        kind: 'answer',
+        text: verification.verifiedText,
+        citations: buildCitationSources(verification.verifiedText, hits),
+        scope,
+      }
+      this.writeAudit(query, hits, answer.text, false)
+      onProgress({ requestId, phase: 'answer', answer })
+      return answer
+    } catch (err) {
+      // A query that reached this method must always leave an audit trace,
+      // even when `search()`/`generation.generate()` throws or the request
+      // is aborted mid-pipeline — otherwise a query containing a sensitive
+      // client fact pattern can vanish without a trace. Record an
+      // error-marked entry with whatever sources were retrieved so far, then
+      // rethrow unchanged so the caller's error handling is unaffected.
+      this.writeAudit(query, hits, `[query-failed] ${errorMessage(err)}`, false)
+      throw err
     }
-
-    onProgress({ requestId, phase: 'generating' })
-    const prompt = buildResearchPrompt(query, hits)
-    const { text } = await this.deps.generation.generate({ requestId, prompt }, (cumulative) =>
-      onProgress({ requestId, phase: 'streaming', text: cumulative }),
-    )
-
-    const registry = buildCitationRegistry(collectMetadata(hits))
-    const verification = verifyCitations(text, registry)
-
-    // Post-generation gate: the terminal decision, so the audit listener rides
-    // this call and fires exactly once for the whole request.
-    const postGap = detectCoverageGap(
-      {
-        hitCount: hits.length,
-        topConfidence,
-        citationVerification: { coverageGap: verification.coverageGap },
-      },
-      config,
-      this.deps.auditListener,
-    )
-    if (postGap.coverageGap && postGap.response) {
-      this.writeAudit(query, hits, postGap.response.message, true)
-      return emitGap(requestId, postGap.response, scope, onProgress)
-    }
-
-    const answer: ResearchAnswer = {
-      kind: 'answer',
-      text: verification.verifiedText,
-      citations: buildCitationSources(verification.verifiedText, hits),
-      scope,
-    }
-    this.writeAudit(query, hits, answer.text, false)
-    onProgress({ requestId, phase: 'answer', answer })
-    return answer
   }
 
   /**
@@ -173,4 +191,8 @@ function* collectMetadata(hits: ExpandedHit[]): Iterable<ChunkMetadata> {
     yield hit.metadata
     if (hit.parent) yield hit.parent.metadata
   }
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
