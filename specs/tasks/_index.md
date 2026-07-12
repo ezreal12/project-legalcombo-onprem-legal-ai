@@ -40,7 +40,7 @@
 | TASK-016 | 질의응답 오케스트레이터+UI 통합 | M3 | Complete | TASK-012, TASK-013, TASK-014, TASK-015, TASK-004 |
 | TASK-029 | QA 테스트셋 구축+임계값 캘리브레이션 | M3 | Complete | TASK-014, TASK-015 |
 | TASK-017 | 감사로그 기록 모듈 | M4 | Complete | TASK-002, TASK-016 |
-| TASK-018 | Ed25519 서명 체크포인트 | M4 | Not Started | TASK-017 |
+| TASK-018 | Ed25519 서명 체크포인트 | M4 | Complete | TASK-017 |
 | TASK-019 | 감사로그 검색+내보내기 UI | M4 | Not Started | TASK-017, TASK-018 |
 | TASK-020 | 매터 CRUD+매터별 sqlite-vec 저장소 | M5 | Complete | TASK-006, TASK-002 |
 | TASK-021 | 문서 업로드+파싱+libsodium 암호화 | M5 | Complete | TASK-020 |

@@ -8,10 +8,10 @@
 해시체인 head를 주기적으로 Ed25519로 서명해, 꼬리(최신 항목) 삭제 같은 부분 위변조도 탐지 가능하게 한다.
 
 **Action Items:**
-- [ ] 서명키를 TASK-002의 OS 자격증명 저장소(`safeStorage`)에 저장 — 신규 키 인프라 불필요
-- [ ] 체크포인트 스키마(`seq`, `head_hash`, `signature`, `pubkey_id`, `created_utc`) 구현
-- [ ] 앱 종료/내보내기 시점 및 주기적으로 체크포인트 생성
-- [ ] 공개키를 앱 내부 및 모든 내보내기 파일에 동봉
+- [x] 서명키를 TASK-002의 OS 자격증명 저장소(`safeStorage`)에 저장 — 신규 키 인프라 불필요
+- [x] 체크포인트 스키마(`seq`, `head_hash`, `signature`, `pubkey_id`, `created_utc`) 구현
+- [x] 앱 종료/내보내기 시점 및 주기적으로 체크포인트 생성
+- [x] 공개키를 앱 내부 및 모든 내보내기 파일에 동봉
 
 **Dependencies:**
 - Blocked by: TASK-017
@@ -25,4 +25,4 @@
 **Related Requirements:** PRD-AUD-REQ-004
 **Related Decisions:** DR-005
 
-**Status:** Not Started
+**Status:** Complete
