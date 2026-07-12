@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RECOVERY_UNLOCK_CHANNEL, RECOVERY_STATUS_CHANNEL } from '../../src/shared/recoveryIpcChannels'
 import { MATTER_CREATE_CHANNEL } from '../../src/shared/matterIpcChannels'
+import { AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL } from '../../src/shared/auditCheckpointIpcChannels'
 
 // index.ts runs its whenReady().then(...) handler as a top-level side effect
 // on import, so electron, ./bootstrap, and ./crypto/recoveryService must all be
@@ -113,6 +114,27 @@ describe('main/index.ts boot-time recovery + fail-closed wiring', () => {
     expect(registeredChannels).toContain(MATTER_CREATE_CHANNEL)
     expect(electronMock.dialog.showErrorBox).not.toHaveBeenCalled()
     expect(electronMock.app.quit).not.toHaveBeenCalled()
+  })
+
+  it('on a normal boot, wires the checkpoint scheduler (before-quit) and exposes the checkpoint public-key IPC (TASK-018 wiring)', async () => {
+    const checkpointSigner = {
+      pubkeyId: 'abc123',
+      publicKeyPem: '-----BEGIN PUBLIC KEY-----\nfake\n-----END PUBLIC KEY-----',
+      sign: () => 'sig',
+    }
+    bootstrapMock.bootstrap.mockResolvedValue({ db: {}, dek: Buffer.alloc(32, 7), checkpointSigner })
+
+    await import('../../src/main/index')
+
+    await vi.waitFor(() => {
+      expect(electronMock.BrowserWindow).toHaveBeenCalledTimes(1)
+    })
+
+    const registeredChannels = electronMock.ipcMain.handle.mock.calls.map(([channel]) => channel)
+    expect(registeredChannels).toContain(AUDIT_CHECKPOINT_PUBLIC_KEY_CHANNEL)
+
+    const registeredAppEvents = electronMock.app.on.mock.calls.map(([event]) => event)
+    expect(registeredAppEvents).toContain('before-quit')
   })
 
   it('never constructs a window and fails closed when bootstrap() rejects and no recovery code was ever issued', async () => {

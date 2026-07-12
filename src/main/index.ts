@@ -25,7 +25,8 @@ import {
   createLlmAnswerGeneration,
   createLlmCorpusEmbedder,
 } from './rag/orchestrator'
-import { createSqliteAuditLogWriter } from './audit'
+import { createSqliteAuditLogWriter, startCheckpointScheduler, type CheckpointScheduler } from './audit'
+import { registerAuditCheckpointIpc } from './ipc/auditCheckpointIpc'
 import { registerMatterDocumentIpc } from './ipc/matterDocumentIpc'
 import { MatterService } from './db/matterService'
 import { MatterDocumentService } from './matterDocs/matterDocumentService'
@@ -45,6 +46,12 @@ let encryptionCore: EncryptionCore | undefined
 
 /** Held so its open per-matter connections can be closed on shutdown. */
 let matterService: MatterService | undefined
+
+/** Held so the periodic timer can be stopped on shutdown. */
+let checkpointScheduler: CheckpointScheduler | undefined
+
+/** How often to sign a new audit-log checkpoint while the app is running (TASK-018 / DR-005). */
+const CHECKPOINT_INTERVAL_MS = 60 * 60 * 1000
 
 /**
  * Idempotency guard for {@link startApp}. `window.appShell.recovery.unlock`
@@ -133,6 +140,29 @@ function startApp(core: EncryptionCore): void {
     getDek: () => {
       if (!encryptionCore) throw new Error('encryption core is not initialized')
       return encryptionCore.dek
+    },
+  })
+  // Ed25519-signed checkpoints of the audit-log hash chain (TASK-018 / DR-005):
+  // periodically, and once more right before quit, so a checkpoint exists close
+  // to whatever the log looked like at shutdown. `getDb` mirrors the same lazy
+  // pattern as the audit-log writer above.
+  checkpointScheduler = startCheckpointScheduler({
+    getDb: () => {
+      if (!encryptionCore) throw new Error('encryption core is not initialized')
+      return encryptionCore.db
+    },
+    signer: core.checkpointSigner,
+    intervalMs: CHECKPOINT_INTERVAL_MS,
+  })
+  app.on('before-quit', () => {
+    checkpointScheduler?.createNow()
+  })
+  // Queryable public-key surface (DR-005 "공개키를 앱 내부에 동봉"): lets TASK-019
+  // and any future verify/about screen read the current checkpoint public key.
+  registerAuditCheckpointIpc(ipcMain, {
+    getSigner: () => {
+      if (!encryptionCore) throw new Error('encryption core is not initialized')
+      return encryptionCore.checkpointSigner
     },
   })
   createWindow()
@@ -319,6 +349,9 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  // Stop the periodic checkpoint timer before tearing down the DB/DEK it reads.
+  checkpointScheduler?.stop()
+  checkpointScheduler = undefined
   // Close every open matter connection (and the registry) BEFORE scrubbing the
   // DEK, so no SQLCipher handle is left holding a key that is about to be zeroed.
   matterService?.dispose()

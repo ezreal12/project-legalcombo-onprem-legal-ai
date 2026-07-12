@@ -15,6 +15,7 @@ import type {
   ResearchAskAck,
   ResearchAbortAck,
 } from '../shared/researchIpcChannels'
+import type { AuditCheckpointPublicKeyResult } from '../shared/auditCheckpointIpcChannels'
 
 export interface DisclaimerApi {
   readonly get: () => Promise<DisclaimerState>
@@ -82,6 +83,11 @@ export interface ResearchApi {
   readonly onProgress: (listener: (progress: ResearchProgress) => void) => () => void
 }
 
+export interface AuditCheckpointApi {
+  /** Read-only: the current checkpoint-signing public key. Never exposes the private key. */
+  readonly getPublicKey: () => Promise<AuditCheckpointPublicKeyResult>
+}
+
 export interface AppShellApi {
   readonly ready: boolean
   readonly disclaimer: DisclaimerApi
@@ -92,6 +98,7 @@ export interface AppShellApi {
   readonly corpus: CorpusApi
   readonly matterDoc: MatterDocApi
   readonly research: ResearchApi
+  readonly auditCheckpoint: AuditCheckpointApi
 }
 
 declare global {
